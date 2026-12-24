@@ -384,11 +384,13 @@
     const pending=desk.notes&&notes.length?'<div class="desk-notes">'+notes.map(c=>commentCard(c)+'<button data-locate-comment="'+esc(c.id)+'">回到原文</button>').join("")+'</div>':"";
     const turns=(w.replay_loaded?'<p class="replay-caption">同资料实测回放 · 保留两次规划及修正过程，原评审记录见项目全过程。</p>':"")+turnMarkup(w.turns);
     const running=s.pipeline?.job?.status==="running";
-    const uploadCard='<section class="tour-upload"><h2>空白项目已建立</h2><p>先添加原件，再逐步整理资料、搭建白板并生成报告。</p><button type="button" class="button-primary" data-guide-upload>添加示例资料 · 5 份原件</button></section>';
-    const intro=activeTour()&&guide.step===1?uploadCard:s.final_report&&!turns?journey():'<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
-    const composer='<form id="desk-form"><textarea maxlength="2000" rows="2" placeholder="'+(desk.mode==="classify"?"描述分类规则，例如按来源和用途分组":desk.mode==="plan"?"写下工作目标和步骤，AI 会结合白板拟定流程":"说说手头的资料、想法或要交给 AI 的工作…")+'">'+esc(desk.draft)+'</textarea><footer><label title="补充项目资料">＋ 文件<input hidden type="file" multiple id="desk-upload"></label><select aria-label="工作方式" id="desk-mode">'+mode("ask","项目对话")+mode("plan","梳理流程")+mode("classify","资料分类")+'</select><button type="button" data-desk="board">'+railIcon("graph")+(desk.board?"回到对话":"工作白板")+'</button><button class="go" '+(desk.busy?"disabled":"")+'>'+(desk.busy?"处理中…":"发送 ↑")+'</button></footer></form>';
+    const intro=s.final_report&&!turns?journey():'<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
+    const addingExample=activeTour()&&guide.step===1&&!listFiles().length;
+    const attachment=addingExample?'<button type="button" class="desk-attach tour-attach" data-guide-upload title="添加本次体验的 5 份示例原件">＋ 文件</button>':'<label class="desk-attach" title="补充项目资料">＋ 文件<input hidden type="file" multiple id="desk-upload"></label>';
+    const attached=activeTour()&&listFiles().length?'<div class="desk-file-event"><small>已添加 '+listFiles().length+' 份原件</small><div>'+listFiles().map((f,i)=>'<button type="button" data-file="'+i+'" title="'+esc(f.path)+'">'+railIcon("files")+esc(f.name)+'</button>').join("")+'</div></div>':"";
+    const composer='<form id="desk-form"><textarea maxlength="2000" rows="2" placeholder="'+(desk.mode==="classify"?"描述分类规则，例如按来源和用途分组":desk.mode==="plan"?"写下工作目标和步骤，AI 会结合白板拟定流程":"说说手头的资料、想法或要交给 AI 的工作…")+'">'+esc(desk.draft)+'</textarea><footer>'+attachment+'<select aria-label="工作方式" id="desk-mode">'+mode("ask","项目对话")+mode("plan","梳理流程")+mode("classify","资料分类")+'</select><button type="button" data-desk="board">'+railIcon("graph")+(desk.board?"回到对话":"工作白板")+'</button><button class="go" '+(desk.busy?"disabled":"")+'>'+(desk.busy?"处理中…":"发送 ↑")+'</button></footer></form>';
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace desk-main '+(desk.full&&desk.board?"immersive":"")+'">'+projectHeader()+'<div class="desk-grid"><section class="desk-center"><div class="desk-line">'+nextPanel(false)+'<button class="notes-toggle" data-desk="notes" aria-expanded="'+!!desk.notes+'" '+(notes.length?"":"disabled")+'>待处理批注 <b>'+notes.length+'</b></button><small id="save-state">'+(running?"正在识别资料…":listFiles().length+" 份原件")+'</small></div><div class="desk-body">'+(desk.board?"":projectReturnNote())+pending+
-      (desk.board?boardHtml():(turns||intro)+tourBoardPreview())+(desk.busy?'<p class="busy-label">项目助手正在处理…</p>':"")+'</div>'+
+      (desk.board?boardHtml():(attached+turns||intro)+tourBoardPreview())+(desk.busy?'<p class="busy-label">项目助手正在处理…</p>':"")+'</div>'+
       (s.project.demo_archive?'<div class="desk-hints"><button data-desk="board">'+(desk.board?"回到对话":"工作白板")+'</button>'+route("journey")+'<small>归档示例 · 只读</small></div>':(!desk.board?'<div class="desk-hints"><button data-action="configure-qa">项目 API</button><button data-desk="plan">梳理工作流程</button>'+route("data","核对资料 · "+s.pipeline.facts.length)+route("code","分析与计算")+route("graph","查看资料关系")+'</div>':"")+composer)+'</section>'+previewHtml()+'</div></main>';
     const preview=root.querySelector("#source-preview");
     if(preview)api("/api/workbench","POST",{action:"preview",path:listFiles()[desk.preview].path}).then(r=>preview.textContent=r.text||"暂无可提取文字，请下载原件查看。").catch(e=>preview.textContent=e.message);
@@ -914,7 +916,7 @@
   };
   const tourSteps=[
     ["consultant","new","设置项目 API","先选择全项目共用的 API。项目名称和问题已填好，创建后将进入空白工作台。","创建项目"],
-    ["consultant","desk","导入原始资料","现在还没有资料、白板或对话。点击下方“添加示例资料”，开始搭建。","添加示例资料"],
+    ["consultant","desk","导入原始资料","点击对话框下方的“＋ 文件”，添加本次体验的 5 份示例原件。","找到＋文件"],
     ["consultant","desk","整理项目资料","分类要求已填入输入框，请阅读后亲自点击发送。","发送分类要求"],
     ["consultant","desk","写下分析想法","想法已填好。发送后才会出现在白板中，可以修改这些想法。","发送分析想法"],
     ["consultant","desk","规划工作流程","现在只有想法。发送下方要求后，白板才会生成三个待执行步骤。","发送流程要求"],
@@ -940,11 +942,18 @@
     if(!guide||guide.id!==(s.project?.id||""))return "";
     const [role,view,title,body,label]=tourSteps[guide.step];
     if(guide.paused)return '<button class="tour-resume" data-tour="resume">继续体验 · '+title+' →</button>';
-    const current=!guide.id||s.role===role&&activeWorkspaceView()===view;
-    const button=guide.step===0?"查看 API 设置":current?(tourPrompts[guide.step]?"到输入框发送":label):"回到当前步骤";
-    return '<section class="coach" aria-label="体验引导"><span class="tour-index">'+(guide.step+1)+' / '+tourSteps.length+'</span><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+'</p></div><div class="tour-actions"><button type="button" data-tour="'+(current?"locate":"resume")+'" class="button-secondary">'+button+' →</button><button type="button" class="text-button" data-tour="pause">'+(guide.id?"暂停":"退出")+'</button></div></section>';
+    const current=guide.step===0||!guide.id||s.role===role&&activeWorkspaceView()===view;
+    const completed=guide.id&&guide.step<(guide.frontier??guide.step);
+    const button=completed?"下一步":guide.step===0?"查看 API 设置":current?(tourPrompts[guide.step]?"到输入框发送":label):"回到当前步骤";
+    const back=guide.id&&guide.step>0?'<button type="button" data-tour="previous" class="button-secondary">← 上一步</button>':"";
+    return '<section class="coach" aria-label="体验引导"><span class="tour-index">'+(guide.step+1)+' / '+tourSteps.length+'</span><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+(completed?' <span class="tour-completed">此步已完成，内容已保留。</span>':"")+'</p></div><div class="tour-actions">'+back+'<button type="button" data-tour="'+(completed?"next":current?"locate":"resume")+'" class="button-secondary">'+button+' →</button><button type="button" class="text-button" data-tour="pause">'+(guide.id?"暂停":"退出")+'</button></div></section>';
   }
   function saveTour(){if(guide?.id)localStorage.setItem(tourKey(guide.id),JSON.stringify(guide));}
+  function saveTourDraft(){
+    if(!activeTour())return;
+    const input=root.querySelector("#desk-form textarea");
+    if(input&&tourPrompts[guide.step]){guide.drafts??={};guide.drafts[guide.step]=input.value;}
+  }
   function restoreTour(id){
     guide=null;
     if(!s.project.guided_from_zero)return;
@@ -976,15 +985,17 @@
     const form=root.querySelector("#create-project");
     for(const field of ["title","question","description"]){form.elements[field].value=template[field];form.elements[field].readOnly=true;}
     form.querySelector(".create-files").innerHTML='<h2>项目资料</h2><p class="empty-note">先建立空白项目，下一步由你点击导入示例原件。</p>';
-    form.querySelector(".create-actions").innerHTML='<span>本次操作只创建空白体验副本。</span><button type="submit" class="button-primary">创建空白项目 →</button>';
-    root.querySelector(".create-intro").innerHTML='<h1>从零搭建咨询项目</h1>'+coach();
+    form.querySelector(".create-actions").innerHTML=guide.id?'<span>已创建的项目和处理结果会保留。</span><button type="submit" class="button-primary">保存并返回项目 →</button>':'<span>本次操作只创建空白体验副本。</span><button type="submit" class="button-primary">创建空白项目 →</button>';
+    root.querySelector(".create-intro").innerHTML='<h1>'+(guide.id?"项目设置":"从零搭建咨询项目")+'</h1>'+coach();
   }
   function prefill(){
     if(!activeTour())return;
     const n=guide.step;
+    const completed=n<(guide.frontier??n);
     if(tourPrompts[n]){
       const input=root.querySelector("#desk-form textarea");
-      if(input&&!input.value.trim()){input.value=tourPrompts[n];desk.draft=input.value;}
+      if(input&&!input.value.trim()){input.value=guide.drafts?.[n]??tourPrompts[n];desk.draft=input.value;}
+      if(input&&completed){input.readOnly=true;const send=root.querySelector("#desk-form .go");if(send){send.disabled=true;send.textContent="已发送";}}
     }
     if(n===8||n===9){
       root.querySelectorAll('[data-ledger-field="confirmed"],#ledger-all').forEach(el=>el.checked=true);
@@ -992,6 +1003,7 @@
       if(scope&&!scope.value)scope.value=template?.scope_note||guide.scope||"";
       if(n===9)root.querySelectorAll("#pipeline-confirm").forEach(el=>el.checked=true);
     }
+    if(completed&&[8,9].includes(n))root.querySelectorAll("[data-pipeline-action]").forEach(b=>b.disabled=true);
     const note=root.querySelector('#manager-review [name="note"]');
     if(n===12&&note&&!note.value)note.value="财务计算与部分月口径已核对，车型增量证据作为立项前条件。";
     if(n===13){const input=root.querySelector("#committee-sales-units");if(input)input.value=24000;}
@@ -1002,12 +1014,27 @@
   }
   async function visitStep(){
     const g=guide;if(!g?.id||s.project?.id!==g.id)return;
-    g.paused=false;g.step=guideStep();saveTour();
+    g.paused=false;
+    g.frontier=Math.max(g.frontier??g.step,guideStep());
+    if(!g.backtracking)g.step=g.frontier;
+    g.backtracking=g.step<g.frontier;
+    saveTour();
     const [role,view]=tourSteps[g.step];
     if(s.role!==role)await enterRole(role);
     if(guide!==g||s.project?.id!==g.id)return;
+    if(g.step===0){
+      if(!template)template=await api("/api/demo-template");
+      s.page="projects";projectsPage();
+      const info=await api("/api/project-qa/status?"+new URLSearchParams({project:g.id,role:s.role}));
+      if(guide===g&&g.step===0&&info.custom){
+        const form=root.querySelector("#create-project");
+        for(const key of ["base_url","model","reviewer"])form.elements[key].value=info[key]||"";
+        form.querySelector(".api-config").open=true;
+      }
+      return;
+    }
     desk.board=false;desk.full=false;desk.fromStart=true;desk.preview=null;
-    desk.draft=tourPrompts[g.step]||"";
+    desk.draft=g.drafts?.[g.step]??tourPrompts[g.step]??"";
     await goWorkspace(view);
     prefill();
   }
@@ -1015,26 +1042,36 @@
     if(!activeTour())return false;
     const expected={upload:1,confirm:8,review:9,submit:11,approve:12,trial:13,lock:14,export:15,send:16,ackManager:17,ackCommittee:18};
     if(expected[kind]!==guide.step)return false;
-    guide.step++;saveTour();await visitStep();return true;
+    guide.step++;guide.frontier=Math.max(guide.frontier??0,guide.step);guide.backtracking=false;
+    saveTour();await visitStep();return true;
   }
   async function guidedBuild(stage,text=""){
     const g=guide;if(!activeTour()||tourBusy)return;
+    if(g.step<(g.frontier??g.step))return toast("这一步已完成，可点击下一步继续。");
+    saveTourDraft();
     tourBusy=true;desk.busy=true;paintDesk();
     try{
       const response=await api("/api/demo-build","POST",{stage,text,revision:s.workbench.revision});
       if(guide!==g)return;
-      Object.assign(s,response);if(stage===2)desk.grouped=true;g.step=stage+1;saveTour();desk.busy=false;
+      Object.assign(s,response);if(stage===2)desk.grouped=true;g.step=stage+1;g.frontier=Math.max(g.frontier??0,g.step);g.backtracking=false;saveTour();desk.busy=false;
       await visitStep();
     }catch(e){toast(e.message,true);}
     finally{tourBusy=false;desk.busy=false;paintDesk();}
   }
   async function tourAction(kind){
-    const g=guide;if(!g)return;
+    const g=guide;if(!g||tourBusy||desk?.busy)return;
+    saveTourDraft();
+    if(kind==="previous"||kind==="next"){
+      g.frontier=Math.max(g.frontier??g.step,guideStep());
+      g.step=kind==="previous"?Math.max(0,g.step-1):Math.min(g.frontier,g.step+1);
+      g.backtracking=g.step<g.frontier;
+      saveTour();return visitStep();
+    }
     if(kind==="pause"){if(!g.id){leaveProject("home");return refreshProjectOverview();}g.paused=true;saveTour();render();return;}
     if(kind==="resume")return visitStep();
     if(kind==="locate"){
       if(g.step===0){root.querySelector(".project-api-setup")?.scrollIntoView({block:"center"});return;}
-      if(g.step===10){g.step=11;saveTour();return visitStep();}
+      if(g.step===10){g.step=11;g.frontier=Math.max(g.frontier??0,11);g.backtracking=false;saveTour();return visitStep();}
       if(g.step===19){localStorage.removeItem(tourKey(g.id));guide=null;render();return;}
       const selectors={1:"[data-guide-upload]",8:"#pipeline-confirm",9:"#pipeline-code",11:'[data-action="submit-generated"]',12:"#manager-review",13:"#committee-sales-units",14:'[data-action="committee-confirm"]',15:'[data-action="final-export"]',16:'[data-action="final-send"]',17:'[data-action="final-ack"]',18:'[data-action="final-ack"]'};
       const el=root.querySelector(tourPrompts[g.step]?"#desk-form textarea":selectors[g.step]);
@@ -1284,13 +1321,21 @@
     try{
       const values=Object.fromEntries(new FormData(form));
       const config=Object.fromEntries(["base_url","model","api_key","reviewer"].map(k=>[k,values[k]?.trim()||""]));
+      const g=guide;
+      if(g.id){
+        if(Object.values(config).some(Boolean)){
+          if(!config.base_url||!config.model)throw Error("请补齐项目 API 的服务地址和主模型。");
+          await api("/api/project-qa/settings","POST",{...config,project_id:g.id,role:"consultant"});
+        }
+        g.step=1;g.backtracking=(g.frontier??1)>1;saveTour();await visitStep();return;
+      }
       const payload={role:"consultant"};
       if(Object.values(config).some(Boolean)){
         if(!config.base_url||!config.model||!config.api_key)throw Error("请补齐项目 API 的服务地址、主模型和密钥。");
         payload.project_ai=config;
       }
-      const g=guide,response=await api("/api/demo-project","POST",payload);
-      g.id=response.project.id;g.step=1;g.scope=template.scope_note;saveTour();
+      const response=await api("/api/demo-project","POST",payload);
+      g.id=response.project.id;g.step=1;g.frontier=1;g.scope=template.scope_note;saveTour();
       await openProject(g.id,"consultant");
     }catch(e){toast(e.message,true);}
     finally{tourBusy=false;button.disabled=false;}

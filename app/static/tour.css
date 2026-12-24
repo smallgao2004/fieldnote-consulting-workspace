@@ -111,9 +111,6 @@ main:has(.coach) .desk-main .board-tools{gap:3px}
 .project-api-setup p{font-size:13px;color:#66716c;margin:3px 0 12px}
 .project-api-setup summary{font-size:14px;cursor:pointer}
 .project-api-setup>small{display:block;font-size:12px;color:#738078;margin-top:12px}
-.tour-upload{margin:20px auto;border:1px solid #e4e8e6;border-radius:15px;padding:28px;max-width:620px;background:#fafcfb}
-.tour-upload h2{font-size:19px;margin-top:0}
-.tour-upload p{font-size:14px;color:#66736c;line-height:1.8}
 .project-primary-tools{flex-wrap:wrap}
 .project-primary-tools .button-primary{background:#245646;color:white;border-radius:8px;padding:7px 11px}
 .project-primary-tools button[data-workspace-view=annotations]{display:inline-flex;gap:5px;align-items:center}
@@ -187,7 +184,6 @@ main:has(.coach) .desk-main .board-tools{gap:3px}
  .origin-banner{flex-wrap:wrap;gap:7px}
 }
 
-.desk-main .tour-upload button.button-primary{background:#245646;color:#fff;padding:11px 17px;border-radius:9px;font-size:14px;border:0;cursor:pointer}.desk-main .tour-upload{margin:60px auto;width:min(560px,85%)}
 
 .tour-board-preview{max-width:800px;margin:24px auto 8px;border:1px solid #dfe6e2;border-radius:12px;padding:15px}
 .tour-board-preview>header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px}
@@ -199,3 +195,13 @@ main:has(.coach) .desk-main .board-tools{gap:3px}
 .tour-board-preview article span{font-size:11px;color:#858c87}
 .tour-board-preview article .complete{color:#2a6d4e}
 @media(max-width:650px){.tour-board-preview>div{grid-template-columns:1fr}.tour-board-preview{margin:15px}}
+.desk-main #desk-form .desk-attach{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:none;color:#69736e;padding:4px 6px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.desk-main #desk-form .desk-attach:hover{background:#edf3ef;color:#285e47}
+.desk-main #desk-form .tour-attach{background:#edf4ef;color:#285e47}
+.desk-file-event{max-width:800px;margin:16px auto 24px;padding:0;font-size:12px;color:#7a847f}
+.desk-file-event>div{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.desk-main .desk-file-event button{display:inline-flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid #e5e9e6;border-radius:7px;background:#fafbf9;color:#525f57;font:inherit;font-size:12px;cursor:pointer}
+.desk-file-event svg{width:14px;height:14px;fill:none;stroke:currentColor}
+.tour-completed{color:#7c8b81;font-size:12px}
+.coach .tour-actions button:disabled{opacity:.5;cursor:default}
+@media(max-width:650px){.coach .tour-actions{flex-wrap:wrap;gap:6px}.coach .tour-actions button{font-size:12px}.desk-file-event{margin-block:10px 18px}}
