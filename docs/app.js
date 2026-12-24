@@ -2912,13 +2912,13 @@
     document.querySelector('dialog.browser-source-reader[open]')?.close();
     document.querySelector('dialog#agent-panel[open]')?.close();
     const text=s.selected.selected_text;
-    document.body.insertAdjacentHTML("beforeend",'<div class="scrim" data-annotation-scrim><section class="dialog annotation-dialog"><header><div><span class="eyebrow">页面选区批注</span><h2>提交批注</h2><p>'+esc(visibleProjectTitle())+' · '+esc(roles[s.role]?.[0]||"项目草稿")+'</p></div><button class="close-button" data-action="close-dialog">×</button></header><blockquote class="selected-quote">“'+esc(text)+'”</blockquote><form id="annotation-form"><label>批注或问题<textarea name="text" required rows="4" placeholder="例如：按 24,000 辆重新测算，说明预算建议是否改变"></textarea></label><button class="button-primary">提交选区批注</button></form></section></div>');
+    document.body.insertAdjacentHTML("beforeend",'<div class="scrim" data-annotation-scrim><section class="dialog annotation-dialog"><header><div><span class="eyebrow">页面选区批注</span><h2>提交批注</h2><p>'+esc(visibleProjectTitle())+' · '+esc(roles[s.role]?.[0]||"项目草稿")+'</p></div><button class="close-button" data-action="close-dialog">×</button></header><blockquote class="selected-quote">“'+esc(text)+'”</blockquote><form id="annotation-form"><label>批注或问题<textarea name="text" required rows="4" placeholder="例如：按 24,000 辆重新测算，说明预算建议是否改变"></textarea></label><p class="annotation-submit-status" role="status" aria-live="polite"></p><button type="submit" class="button-primary">提交选区批注</button></form></section></div>');
     document.querySelector("#annotation-form textarea").focus();
   }
   function removeDialog(){document.querySelector(".scrim")?.remove();}
 
   function currentVersionId() {
-    return s.versions.filter(item=>item.case_id===s.data.case_id).slice(-1)[0]?.id||"";
+    return (s.versions||[]).filter(item=>item.case_id===s.data?.case_id).slice(-1)[0]?.id||"";
   }
   function render() {
     trackWorkspaceNavigation();
@@ -3225,18 +3225,33 @@
   }
   async function submitSelectedComment(event) {
     event.preventDefault();
-    if(!s.selected) return toast("请先从页面选择文字。",true);
-    await salesUpdate;
-    const role=s.role,sourcePath=s.selected.source_path;
-    const result=await api("/api/comments","POST",{...Object.fromEntries(new FormData(event.target).entries()),...s.selected,role:role||"draft",project_id:s.project.id,case_id:s.data.case_id,sales_context:role==="committee"?shownReport()?.assessment?.sales_units:null});
-    if(result.comment) s.comments=[...s.comments.filter(item=>item.id!==result.comment.id),result.comment];
-    else Object.assign(s,result,{role});
-    s.selected=null;s.activeNode="";openCommentId=null;
-    window.getSelection()?.removeAllRanges();
-    removeDialog();
-    render();
-    toast("已添加批注，可点击原文旁的编号查看。");
-    if(sourcePath&&window.FIELDNOTE_BROWSER)await FIELDNOTE_BROWSER.showSource(sourcePath,null,true);
+    const form=event.target;if(form.dataset.submitting==='true')return;
+    if(!s.selected)return toast('请先从页面选择文字。',true);
+    const pid=s.project.id,role=s.role,selection=structuredClone(s.selected),sourcePath=selection.source_path;
+    const values=Object.fromEntries(new FormData(form));
+    const text=String(values.text||'').trim();if(!text)return;
+    const clientId=form.dataset.clientId||(form.dataset.clientId='comment-'+crypto.randomUUID().replaceAll('-',''));
+    const button=event.submitter||form.querySelector('[type=submit]'),notice=form.querySelector('[role=status]');
+    form.dataset.submitting='true';button.disabled=true;button.textContent='正在保存…';
+    if(notice)notice.textContent='正在保存批注，请稍候。';
+    try{
+      await salesUpdate;
+      const result=await api('/api/comments','POST',{...values,...selection,client_id:clientId,
+        role:role||'consultant',project_id:pid,case_id:s.data.case_id,
+        sales_context:role==='committee'?shownReport()?.assessment?.sales_units:null});
+      if(s.project?.id===pid&&s.role===role){
+        if(result.comment)s.comments=[...s.comments.filter(item=>item.id!==result.comment.id),result.comment];
+        else Object.assign(s,result,{role});
+        s.selected=null;s.activeNode='';openCommentId=null;
+        window.getSelection()?.removeAllRanges();
+        if(form.isConnected)form.closest('.scrim')?.remove();render();
+        toast(result.saved_locally?'批注已保存在浏览器。':'批注已保存。');
+        if(sourcePath&&window.FIELDNOTE_BROWSER)await FIELDNOTE_BROWSER.showSource(sourcePath,null,true);
+      }
+    }catch(error){if(notice){notice.textContent=error.message;notice.classList.add('is-error');}else toast(error.message,true);}
+    finally{
+      form.dataset.submitting='false';if(button.isConnected){button.disabled=false;button.textContent='提交选区批注';}
+    }
   }
   function showForwardDialog(button) {
     const {forward:id,messageIndex}=button.dataset;

@@ -33,3 +33,5 @@
 .source-reader-body iframe{width:100%;height:100%;border:0}
 .source-reader-body:has(iframe){padding:0}
 @media(max-width:650px){.browser-source-reader{inset:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px)}.browser-source-reader>header{padding:10px;gap:7px;flex-wrap:wrap}.browser-source-reader header strong{order:-1;flex-basis:100%;font-size:12px}.source-reader-body{padding:14px 18px}}
+
+[data-annotation-save-status]{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:14000;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 32px);box-sizing:border-box;padding:11px 16px;border:1px solid #d8e4da;border-radius:10px;background:#f5faf4;color:#526e57;font:12px/1.7 system-ui;box-shadow:0 5px 24px #253c2515}[data-annotation-save-status] button{flex:none;border:1px solid #d2dfd2;border-radius:6px;padding:5px 8px;background:white;color:inherit;cursor:pointer}.annotation-submit-status{font-size:12px;color:#69816c;line-height:1.7}.annotation-submit-status:empty{display:none}.annotation-submit-status.is-error{color:#aa473d}

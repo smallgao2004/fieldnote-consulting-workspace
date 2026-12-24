@@ -359,7 +359,7 @@ def active_project() -> dict:
 def persist_active() -> None:
     if ACTIVE_PROJECT_ID == DEMO_ARCHIVE_ID:
         project=active_project()
-        project['comments']=deepcopy(COMMENTS)
+        project['comments']=COMMENTS
         save_discussion(project)
         return
     project = active_project()
@@ -368,7 +368,7 @@ def persist_active() -> None:
         "data": deepcopy(DATA),
         "assessment": deepcopy(RESULT),
         "nodes": deepcopy(NODES),
-        "comments": deepcopy(COMMENTS),
+        "comments": COMMENTS,
         "versions": deepcopy(VERSIONS),
         "strategies": deepcopy(STRATEGIES),
         "active_strategy": ACTIVE_STRATEGY,
@@ -1893,6 +1893,15 @@ class Handler(BaseHTTPRequestHandler):
                 query = payload.get("query", "").strip()
                 return self.json_reply({"query": query, "results": search_results(query)})
             if path == "/api/comments":
+                client_id=payload.get('client_id')
+                if client_id:
+                    if not isinstance(client_id,str) or not re.fullmatch(r'comment-[a-f0-9]{32}',client_id):
+                        return self.json_reply({'error':'批注编号无效。'},400)
+                    existing=next((c for c in COMMENTS if c['id']==client_id),None)
+                    if existing:
+                        if existing['role']!=payload.get('role') or existing['text']!=str(payload.get('text','')).strip():
+                            return self.json_reply({'error':'这条批注已经保存，提交内容与原记录不一致。'},409)
+                        return self.json_reply({'comments':requests_for(COMMENTS,payload['role']),'comment':public_comment(existing,payload['role'])})
                 text = payload.get("text", "").strip()
                 selected_text = payload.get("selected_text", "").strip()
                 version_id = payload.get("version_id", "")
@@ -1912,7 +1921,7 @@ class Handler(BaseHTTPRequestHandler):
                 if recipient is not None and (role not in REVIEW_ROLES or recipient not in REVIEW_ROLES or role == recipient):
                     return self.json_reply({"error": "请选择另一位项目角色作为收件人。"}, 400)
                 item = {
-                    "id": f"comment-{uuid.uuid4().hex[:8]}", "role": role, "recipient": recipient, "text": text,
+                    "id": client_id or f"comment-{uuid.uuid4().hex[:8]}", "role": role, "recipient": recipient, "text": text,
                     "selected_text": selected_text, "anchor": payload.get("anchor", ""), "section": payload.get("section", ""),
                     "target_id": target["id"] if target else "input", "target_label": target["label"] if target else "页面文字",
                     "version_id": version["id"] if version else "", "version_label": version["label"] if version else "项目初始版本",

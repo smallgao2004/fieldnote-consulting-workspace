@@ -39,6 +39,7 @@
     if(m.type==="fatal"){fatal(m.error);return;}
     if(m.type==="ready"){
       booted=true;readyResolve();
+      void flushAnnotations().catch(error=>showAnnotationStatus(error.message));
       window.dispatchEvent(new Event("fieldnote-runtime-status"));
       document.querySelectorAll(".browser-save-button").forEach(b=>b.textContent="浏览器保存 · 备份");
       window.dispatchEvent(new Event("focus"));
@@ -53,11 +54,130 @@
       m.error?pending.reject(Error(m.error)):pending.resolve(m.result);
     }
   };
-  const rpc=async(type,values={})=>{
-    await ready;
+  const sendRPC=(type,values={})=>{
     const id=++number;
     return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});port.postMessage({id,type,...values})});
   };
+  const rpc=async(type,values={})=>{
+    await ready;
+    if(type==='backup'){
+      await flushAnnotations();
+      if((await pendingAnnotations()).length)throw Error('批注已保存在浏览器，但尚未写入项目，请重试批注保存后再导出备份。');
+    }
+    return sendRPC(type,values);
+  };
+  // Small annotation writes are durable immediately, including before Python is ready.
+  const annotationDB=new Promise((resolve,reject)=>{
+    const request=indexedDB.open('fieldnote-annotation-outbox',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('annotations',{keyPath:'id'});
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  async function annotationStore(mode,operation){
+    const db=await annotationDB;
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('annotations',mode),request=operation(tx.objectStore('annotations'));
+      let result;request.onsuccess=()=>{result=request.result;};
+      tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('批注未能保存，请检查浏览器存储空间。'));
+    });
+  }
+  const allStoredAnnotations=()=>annotationStore('readonly',store=>store.getAll());
+  const pendingAnnotations=async()=>(await allStoredAnnotations()).filter(entry=>!entry.saved);
+  const putAnnotation=entry=>annotationStore('readwrite',store=>store.put(entry));
+  const removeAnnotation=id=>annotationStore('readwrite',store=>store.delete(id));
+  const annotationChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('fieldnote-annotation-changes'):null;
+  function annotationChanged(){
+    window.dispatchEvent(new CustomEvent('fieldnote-workspace-changed',{detail:{path:'/api/comments'}}));
+    annotationChannel?.postMessage({type:'changed'});
+  }
+  if(annotationChannel)annotationChannel.onmessage=()=>window.dispatchEvent(new Event('fieldnote-workspace-changed'));
+  const snapshotCache=new Map();
+  async function startupProject(role){
+    if(!snapshotCache.has(role))snapshotCache.set(role,(async()=>{
+      const data=await bootstrap,packed=Uint8Array.from(atob(data.report[role]),c=>c.charCodeAt(0));
+      return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    })());
+    return structuredClone(await snapshotCache.get(role));
+  }
+  const commentRecipient=c=>c.recipient||(['manager','committee'].includes(c.role)||c.selected_text?'consultant':null);
+  const commentVisible=(c,role)=>[c.role,commentRecipient(c)].includes(role);
+  async function overlayAnnotations(data,pid,role,preferStored=false){
+    const entries=(await allStoredAnnotations()).filter(entry=>entry.body.project_id===pid&&commentVisible(entry.comment,role));
+    if(!entries.length)return data;
+    const comments=new Map((data.comments||[]).map(comment=>[comment.id,comment]));
+    entries.forEach(entry=>{
+      if(preferStored||!comments.has(entry.id)){
+        const comment={...entry.comment};if(role!=='consultant'){delete comment.ai_thread;delete comment.ai_proposal;}
+        comments.set(entry.id,comment);
+      }
+    });
+    return {...data,comments:[...comments.values()]};
+  }
+  async function cacheComments(pid,data){
+    if(pid!=='demo-completed')return;
+    const comments=data.comments|| (data.comment?[data.comment]:[]);
+    const existing=await allStoredAnnotations();
+    for(const comment of comments){
+      const previous=existing.find(entry=>entry.id===comment.id);
+      if(previous&&!previous.saved)continue;
+      await putAnnotation({...previous,id:comment.id,body:{project_id:pid},comment,saved:true});
+    }
+  }
+  async function storeStartupAnnotation(body){
+    if(!['consultant','manager','committee'].includes(body.role))throw Error('请选择项目身份后提交批注。');
+    const text=String(body.text||'').trim();
+    if(!text||text.length>3000)throw Error('请填写 1 至 3,000 字的批注。');
+    const snapshot=await startupProject(body.role);
+    const id=body.client_id||'comment-'+crypto.randomUUID().replaceAll('-','');
+    if(!/^comment-[a-f0-9]{32}$/.test(id))throw Error('批注编号无效，请重新选择原文。');
+    const existing=(await allStoredAnnotations()).find(entry=>entry.id===id);
+    if(existing){
+      if(existing.body.role!==body.role||existing.body.text!==body.text)throw Error('批注内容已变化，请重新打开后提交。');
+      return {comment:existing.comment,comments:(await overlayAnnotations(snapshot,body.project_id,body.role)).comments,saved_locally:true};
+    }
+    const target=snapshot.nodes?.find(node=>node.id===body.target_id);
+    const comment={...body,id,text,created_at:new Date().toISOString().slice(0,19).replace('T',' '),
+      target_label:target?.label||'页面文字',version_label:'当前报告',resolved:false,confirmed_at:null,
+      reply:'',disposition:'pending',replacement_text:''};
+    const record={id,body:{...body,client_id:id},comment,
+      origin:{data:snapshot.data,assessment:snapshot.assessment,nodes:snapshot.nodes||[]}};
+    await putAnnotation(record);annotationChanged();
+    return {comment,comments:(await overlayAnnotations(snapshot,body.project_id,body.role)).comments,saved_locally:true};
+  }
+  let annotationFlush;
+  async function flushAnnotations(){
+    if(annotationFlush)return annotationFlush;
+    annotationFlush=(async()=>{
+      let failure='';
+      for(const entry of await pendingAnnotations()){
+        try{
+          const result=await sendRPC('request',{path:'/api/comments',method:'POST',
+            body:JSON.stringify(entry.body),headers:{'Content-Type':'application/json'},host:location.host});
+          if(result.status>=400){
+            const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(result.body),c=>c.charCodeAt(0))));
+            throw Error(data.error||'批注尚未写入项目');
+          }
+          const response=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(result.body),c=>c.charCodeAt(0))));
+          await putAnnotation({...entry,comment:response.comment||entry.comment,saved:true});
+        }catch(error){failure=error.message;}
+      }
+      await showAnnotationStatus(failure);annotationChanged();
+    })().finally(()=>{annotationFlush=null;});
+    return annotationFlush;
+  }
+  async function showAnnotationStatus(error=''){
+    const entries=await pendingAnnotations();
+    let notice=document.querySelector('[data-annotation-save-status]');
+    if(!entries.length){notice?.remove();return;}
+    if(!notice){
+      notice=document.createElement('div');notice.dataset.annotationSaveStatus='';notice.setAttribute('role','status');
+      notice.innerHTML='<span></span><button type="button" hidden>重试保存</button>';document.body.append(notice);
+      notice.querySelector('button').onclick=()=>flushAnnotations().catch(e=>showAnnotationStatus(e.message));
+    }
+    notice.querySelector('span').textContent=error?entries.length+' 条批注已保存在浏览器，写入项目未完成：'+error:
+      entries.length+' 条批注已保存在浏览器，工作区准备完成后会自动写入项目。';
+    notice.querySelector('button').hidden=!booted;
+  }
+
   const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
   const apiPath=value=>{
     const u=new URL(value instanceof Request?value.url:String(value),location.href);
@@ -71,6 +191,14 @@
     const method=(init.method||(input instanceof Request?input.method:"GET")).toUpperCase();
     let body=init.body;
     if(body===undefined&&input instanceof Request&&method!=="GET")body=await input.clone().text();
+    const requestedURL=new URL(path,location.origin);
+    if(requestedURL.pathname==='/api/comments'&&method==='POST'){
+      const payload=JSON.parse(body||'{}');
+      if(!booted&&payload.project_id==='demo-completed'){
+        const result=await storeStartupAnnotation(payload);await showAnnotationStatus();
+        return new Response(JSON.stringify(result),{status:201,headers:{'Content-Type':'application/json'}});
+      }
+    }
     if(!booted&&method==="GET"){
       const data=await bootstrap;
       const requested=new URL(path,location.origin);
@@ -83,11 +211,43 @@
           const packed=decode(data.report[role]);
           const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
           result=await new Response(stream).json();
+          result=await overlayAnnotations(result,'demo-completed',role,true);
+        }
+      }
+      if(!result&&requestedURL.searchParams.get('project')==='demo-completed'){
+        const role=requestedURL.searchParams.get('role')||'consultant';
+        if(['consultant','manager','committee'].includes(role)){
+          if(requestedURL.pathname==='/api/requests'){
+            const snapshot=await overlayAnnotations(await startupProject(role),'demo-completed',role,true);
+            result={comments:snapshot.comments,progress:snapshot.progress};
+          }else if(requestedURL.pathname==='/api/progress'){
+            const snapshot=await startupProject(role);
+            result={progress:snapshot.progress,final_report:snapshot.final_report,review_id:snapshot.manager_review?.id,approval_id:snapshot.approved_report?.id};
+          }else if(requestedURL.pathname==='/api/comment-origin'){
+            const entry=(await allStoredAnnotations()).find(e=>e.id===requestedURL.searchParams.get('comment'));
+            if(entry&&commentVisible(entry.comment,role))result={report:entry.origin,label:'批注原稿'};
+          }
         }
       }
       if(result)return new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json; charset=utf-8"}});
     }
+    if(booted&&method==='POST'&&(requestedURL.pathname.startsWith('/api/comments/')||requestedURL.pathname==='/api/comment-ai')){
+      await flushAnnotations();
+      const payload=JSON.parse(body||'{}'),cid=payload.comment_id||requestedURL.pathname.split('/')[3];
+      if((await pendingAnnotations()).some(entry=>entry.id===cid))return new Response(JSON.stringify({error:'这条批注已保存在浏览器，尚未写入项目。请点击保存状态中的重试。'}),{status:409,headers:{'Content-Type':'application/json'}});
+    }
     const r=await rpc("request",{path,method,body:body||"",headers,host:location.host});
+    if(method==='GET'&&r.status===200&&['/api/project','/api/requests'].includes(requestedURL.pathname)){
+      const pid=requestedURL.searchParams.get('id')||requestedURL.searchParams.get('project'),role=requestedURL.searchParams.get('role')||'consultant';
+      const response=JSON.parse(new TextDecoder().decode(decode(r.body)));
+      await cacheComments(pid,response);
+      const data=await overlayAnnotations(response,pid,role);
+      return new Response(JSON.stringify(data),{status:r.status,headers:r.headers});
+    }
+    if(method==='POST'&&requestedURL.pathname.startsWith('/api/comments')&&r.status<400){
+      const payload=JSON.parse(body||'{}'),data=JSON.parse(new TextDecoder().decode(decode(r.body)));
+      await cacheComments(payload.project_id,data);
+    }
     if(method==="GET"&&path.startsWith("/api/projects")&&r.status===200){
       try{localStorage.setItem("fieldnote-browser-project-list",new TextDecoder().decode(decode(r.body)))}catch{}
     }

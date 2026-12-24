@@ -503,6 +503,38 @@ class UnifiedWorkflow(unittest.TestCase):
         finally:
             app.PROJECTS.pop(pid,None)
 
+    def test_annotation_submission_idempotency_and_active_comment_references(self):
+        import uuid
+        app.load_demo_archive()
+        pid=app.DEMO_ARCHIVE_ID
+        before=deepcopy(app.PROJECTS[pid]['final_report'])
+        try:
+            ids=[]
+            for role in ['consultant','manager','committee']:
+                cid='comment-'+uuid.uuid4().hex
+                payload=dict(project_id=pid,role=role,client_id=cid,text='提交核对 '+role,selected_text='暂缓立项',section='images',workspace_view='report',report_page=0)
+                first=self.call('/api/comments',payload)['comment']
+                self.assertEqual(first['id'],cid)
+                self.assertEqual(self.call('/api/comments',payload)['comment']['id'],cid)
+                with self.assertRaises(HTTPError):self.call('/api/comments',dict(payload,text='与已保存内容不同'))
+                self.call('/api/project?id='+pid+'&role='+role)
+                ids.append(cid)
+            for cid in ids:
+                self.assertEqual(sum(c['id']==cid for c in app.PROJECTS[pid]['comments']),1)
+            self.call('/api/project?id='+pid+'&role=consultant')
+            cid=ids[1]
+            self.call('/api/comments/'+cid+'/reply',dict(project_id=pid,role='consultant',reply='已核对原文。',disposition='reply'))
+            self.call('/api/project?id='+pid+'&role=committee')
+            self.assertEqual(next(c for c in app.PROJECTS[pid]['comments'] if c['id']==cid)['reply'],'已核对原文。')
+            self.call('/api/comments/'+cid+'/confirm',dict(project_id=pid,role='manager'))
+            self.call('/api/project?id='+pid+'&role=consultant')
+            self.assertTrue(next(c for c in app.PROJECTS[pid]['comments'] if c['id']==cid)['resolved'])
+            saved=json.loads((app.DATA_DIR/'demo_activity.json').read_text(encoding='utf8'))
+            self.assertTrue(set(ids)<={c['id'] for c in saved['comments']})
+            self.assertEqual(app.PROJECTS[pid]['final_report'],before)
+        finally:
+            app.PROJECTS.pop(pid,None)
+
     def test_project_model_scope(self):
         import local_models,model_qa
         from concurrent.futures import ThreadPoolExecutor
