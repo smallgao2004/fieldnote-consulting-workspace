@@ -215,6 +215,22 @@ class UnifiedWorkflow(unittest.TestCase):
             self.assertIn('consultant个人记录',str(context['private_notes']))
             self.assertNotIn('manager个人记录',str(context))
 
+    def test_discussion_alongside_readonly_archive(self):
+        app.load_demo_archive()
+        pid=app.DEMO_ARCHIVE_ID
+        try:
+            before=deepcopy(app.PROJECTS[pid]['final_report'])
+            args=dict(project_id=pid,role='manager')
+            chat=self.call('/api/project-qa',dict(**args,action='create',title='确认归档依据',participants=['committee']))['chat']
+            self.call('/api/project-qa',dict(**args,action='message',chat_id=chat['id'],question='请核对结论。'))
+            app.load_demo_archive()
+            for role in ['consultant','manager','committee']:
+                chats=self.call('/api/project-qa/chats?project='+pid+'&role='+role)['chats']
+                self.assertEqual(chat['id'] in {c['id'] for c in chats},role!='consultant')
+            self.assertEqual(before,app.PROJECTS[pid]['final_report'])
+        finally:
+            app.PROJECTS.pop(pid,None)
+
     def test_guided_replay_and_completed_listing(self):
         app.load_demo_archive()
         try:

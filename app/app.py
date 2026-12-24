@@ -701,7 +701,18 @@ def load_demo_archive() -> None:
             raise ValueError("归档示例无效。")
         directory = OUTPUTS / "projects" / DEMO_ARCHIVE_ID
         package.extractall(directory, members=[name for name in package.namelist() if name != "project.json"])
+    discussions=DATA_DIR/'demo_discussions.json'
+    if discussions.is_file():
+        project['qa_chats']=json.loads(discussions.read_text(encoding='utf8'))['chats']
     PROJECTS[DEMO_ARCHIVE_ID] = project
+
+
+def save_discussion(project):
+    if project['id']==DEMO_ARCHIVE_ID:
+        # Keep discussions separate from the immutable completed case and its signed files.
+        write_json(DATA_DIR/'demo_discussions.json',dict(chats=project.get('qa_chats',[])))
+    else:
+        save_projects()
 
 
 def request_messages(comment: dict) -> list:
@@ -725,7 +736,7 @@ def make_response(role=None) -> dict:
     return {
         "workbench": workbench.workspace(project),
         "origin":project.get("origin") or dict(title=project["title"],question=project["question"],description=project["description"],files=[f['path'] for f in project['source_files']],at=project.get('created_at')),
-        "recorded_chats":[c for c in project.get('qa_chats',[]) if 'consultant' in c['participants']],
+        "recorded_chats":[] if project["id"]==DEMO_ARCHIVE_ID else [c for c in project.get('qa_chats',[]) if 'consultant' in c['participants']],
         "pipeline": __import__("project_pipeline").public(__import__(__name__),project),
         "project": project_summary(project),
         "projects": workspace_project_summaries(),
@@ -1213,8 +1224,6 @@ class Handler(BaseHTTPRequestHandler):
             if not project:
                 return self.json_reply({"error": "项目不存在。"}, 404)
             private=action=="assistant"
-            if project_id == DEMO_ARCHIVE_ID and not private:
-                return self.json_reply({"error": "归档示例供查看。请打开新建示例进行交流。"}, 409)
             if action == "forward":
                 source=next((chat for chat in project.get("qa_chats",[]) if chat["id"]==payload.get("chat_id") and role in chat["participants"]),None)
                 index=payload.get("message_index")
@@ -1226,7 +1235,7 @@ class Handler(BaseHTTPRequestHandler):
                 if original.get("answer"):forwarded["answer"]=deepcopy(original["answer"])
                 chat={"id":uuid.uuid4().hex,"title":str(payload.get("title") or "转发讨论")[:80],"creator":role,"participants":list(dict.fromkeys([role,*people])),"messages":[forwarded]}
                 project.setdefault("qa_chats",[]).append(chat)
-                save_projects()
+                save_discussion(project)
                 return self.json_reply({"chat":chat},201)
             if action == "create":
                 title, participants = payload.get("title"), payload.get("participants")
@@ -1238,7 +1247,7 @@ class Handler(BaseHTTPRequestHandler):
                 chat = {"id": uuid.uuid4().hex, "title": title.strip(), "creator": role,
                         "participants": list(dict.fromkeys([role, *participants])), "messages": []}
                 project.setdefault("qa_chats", []).append(chat)
-                save_projects()
+                save_discussion(project)
                 return self.json_reply({"chat": chat}, 201)
             if private:
                 chat=dict(participants=[role],messages=project.get('assistant_threads',{}).get(role,[]))
@@ -1253,7 +1262,7 @@ class Handler(BaseHTTPRequestHandler):
             message = {"role": role, "text": question.strip(), "created_at": now_text()}
             if action == "message":
                 chat["messages"].append(message)
-                save_projects()
+                save_discussion(project)
                 return self.json_reply({"chat": chat}, 201)
             history = [{"question": turn["text"], "answer": " ".join(turn.get("answer", {}).get("blocks", []))[:1600]}
                        for turn in chat["messages"][-4:]]
@@ -1286,7 +1295,7 @@ class Handler(BaseHTTPRequestHandler):
                     save_projects()
                 return self.json_reply({"message":entry},201)
             chat["messages"].append({**message, "answer": answer})
-            save_projects()
+            save_discussion(project)
             return self.json_reply({"chat": chat}, 201)
 
     def do_POST(self) -> None:

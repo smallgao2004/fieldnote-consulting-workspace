@@ -689,6 +689,14 @@
   }
   async function loadProjects() {
     const params=new URLSearchParams(location.search);
+    // Legacy public links pointed to a removable working copy of the completed case.
+    if(params.get("project")==="project-b30f43fc"){
+      const listing=await api("/api/projects?role="+(roles[params.get("identity")]?params.get("identity"):"consultant"));
+      if(!listing.projects.some(p=>p.id===params.get("project"))&&listing.examples?.archived){
+        params.set("project",listing.examples.archived.id);
+        if(!roles[params.get("identity")])params.set("identity","consultant");
+      }
+    }
     if(params.get("project")&&roles[params.get("identity")]){
       await openProject(params.get("project"),params.get("identity"));
       if(!guide&&params.get("view")==="report")await goWorkspace("report");
@@ -1193,7 +1201,7 @@
     if(resultTab==="images"&&(report.assessment||general))showReportImages(report);
     if(guide?.step===5&&!guide.paused&&resultTab==="images")content.querySelector(".show-tabs")?.insertAdjacentHTML("afterend",pipelineCheckMarkup());
     prefill();
-    if(s.project.demo_archive)content.querySelectorAll("form:not(#search-form),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
+    if(s.project.demo_archive&&!qaOpen)content.querySelectorAll("form:not(#search-form),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
     const downloads=root.querySelector(".result-exports");
     downloads.hidden=resultTab!=="images"||!reviewReady();
     downloads.innerHTML=downloads.hidden?"":reportDownloads();
@@ -1213,6 +1221,15 @@
       (displayCollapsed?'<span class="view-current">'+esc(label)+'</span>':'')+disclosure("toggle-display-nav","展示导航",displayCollapsed,"display-navigation")+'</div>';
   }
 
+  function answerParagraphs(answer){
+    // Suppress repetitions that differ only by a leading source attribution.
+    const seen=new Set();
+    return answer.blocks.filter(line=>{
+      const text=line.trim().replace(/^(?:委员会确认稿|经理批准稿|顾问送审稿|送审稿|最终报告)(?:明确)?(?:指出|显示|表明)[，,：:]/,"").replace(/^(?:委员会最终确认的|委员会确认的)/,"").replace(/\s+/g,"");
+      if(seen.has(text))return false;
+      seen.add(text);return true;
+    });
+  }
   function questionReference(ref) {
     let control="";
     if(ref.path){
@@ -1257,11 +1274,11 @@
     if(!content) return;
     const chat=currentChat();
     const creating='<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：确认本次分析范围"></label>'+
-      '<fieldset><legend>谁能看到这段对话？</legend><p class="audience-hint">默认仅自己可见。勾选同事后，参与者可共同提问并看到助手答复。</p>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
+      '<fieldset><legend>谁能看到这段对话？</legend><p class="audience-hint">默认仅当前身份可见。勾选其他身份后，参与者可共同提问、查看助手答复。</p>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
       '</fieldset><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
     const messages=chat?.messages.map(({role,text,answer,forwarded_from},index)=>'<article class="qa-turn'+(questionUnread(chat,index)?' qa-unread-reply':'')+'"><div class="qa-question"><small>'+esc(roles[role]?.[0]||role)+'</small><p>'+esc(text)+'</p><button class="text-button" data-qa-forward="'+index+'">转发</button>'+(forwarded_from?'<small>转发自 '+esc(roles[forwarded_from.role]?.[0]||forwarded_from.role)+' · '+esc(forwarded_from.created_at)+'</small>':'')+'</div>'+
       (answer?'<div class="qa-answer"><header><strong>项目助手答复</strong><small>'+esc(answer.basis)+'</small></header>'+
-      [...new Set(answer.blocks)].map(paragraph=>'<p>'+esc(paragraph)+'</p>').join("")+
+      answerParagraphs(answer).map(paragraph=>'<p>'+esc(paragraph)+'</p>').join("")+
       (answer.references.length?'<details class="qa-references"><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':'')+
       '</div>':'')+'</article>').join("")||"";
     const busy=chat&&qaPending.has(chat.id);
@@ -1284,8 +1301,8 @@
     const newForm=content.querySelector("#team-create");
     content.innerHTML='<header class="qa-page-head"><div><h1>项目沟通</h1><p id="qa-model-status">'+esc(model)+'</p></div><div class="chat-actions"><button class="read-link" data-action="read-all" '+(unreadAll()?"":"hidden")+'>✓ 全部标为已读</button>'+(s.role==="consultant"&&!s.project.demo_archive?'<button class="text-button" data-action="configure-qa">项目 API</button>':'')+'</div></header><p class="qa-error" role="status">'+esc(qaError)+'</p>'+
       '<details id="team-msg" class="team-box" '+(msgOpen?"open":"")+'><summary>消息 '+chatBadge()+'</summary><div class="qa-conversations">'+(conversations||'<p class="empty-note">还没有项目对话。</p>')+'</div><div class="request-list">'+requestGroups(visibleRequests())+'</div></details>'+
-      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+(s.project.demo_archive?'<p>归档示例只读。</p>':'<h3>与项目助手或同事交流</h3>'+creating+'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
-    if(s.project.demo_archive)content.querySelectorAll("form,[data-forward],[data-qa-forward]").forEach(n=>n.remove());
+      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+'<h3>与项目助手或同事交流</h3>'+(s.project.demo_archive?'<p class="audience-hint">讨论单独保存，不改动已签收的报告与评审记录。</p>':"")+creating+(s.project.demo_archive?"":'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
+    if(s.project.demo_archive)content.querySelectorAll(".request-list form,.request-list [data-forward]").forEach(n=>n.remove());
     if(newForm&&composeOpen&&qaCreating)content.querySelector("#team-create").replaceWith(newForm);
     prefill();
   }
@@ -1427,7 +1444,7 @@
     const preview='<div class="agent-brief"><small>'+esc(label)+'</small><p>'+esc(summary)+'</p></div>';
     function display(messages){
       log.innerHTML=preview+'<p class="agent-context">'+scope+'。回答会列出引用的项目依据。'+(s.project?.demo_archive?"只读归档不保存新提问。":"")+'</p>'+
-        messages.map(({text,answer})=>'<p class="agent-q">'+esc(text)+'</p><article><b>项目助手</b>'+[...new Set(answer.blocks)].map(b=>'<p>'+esc(b)+'</p>').join("")+
+        messages.map(({text,answer})=>'<p class="agent-q">'+esc(text)+'</p><article><b>项目助手</b>'+answerParagraphs(answer).map(b=>'<p>'+esc(b)+'</p>').join("")+
           (answer.references?.length?'<details><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':"")+'</article>').join("");
       if(agentPending.has(key))log.insertAdjacentHTML("beforeend",'<p>正在核对项目依据…</p>');
       log.scrollTop=log.scrollHeight;
