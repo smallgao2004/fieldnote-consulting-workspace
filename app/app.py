@@ -458,6 +458,7 @@ def project_summary(project: dict) -> dict:
         "demo_archive": project["id"] == DEMO_ARCHIVE_ID,
         "example_copy": bool(project.get("example_copy")),
         "guided_from_zero": bool(project.get("guided_from_zero")),
+        "collaboration_demo": bool(project.get("collaboration_demo")),
         "tour_stage":project.get("tour_stage",0),
         "archived_at": project.get("archived_at"),
         "title": project["title"],
@@ -1046,6 +1047,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:return self.json_reply({'error':'该身份暂不可查看此内容。'},403)
             if path.path=='/api/projects':
                 return self.json_reply(dict(examples=demo_listing(),projects=[project_summary(workbench.visible(q,role)) for q in PROJECTS.values() if q['id']!=DEMO_ARCHIVE_ID]))
+        if path.path == "/api/collaboration-demo":
+            import collaboration_demo
+            return collaboration_demo.handle(__import__(__name__),self,dict(project_id=query.get('project',[''])[0],role=role),get=True)
         if path.path == "/api/demo-template":
             return self.json_reply(demo_template())
         if path.path == "/api/assistant":
@@ -1370,6 +1374,9 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.read_body()
         if path == "/api/project-qa":
             return self.project_question(payload)
+        if path == "/api/collaboration-demo":
+            import collaboration_demo
+            return collaboration_demo.handle(__import__(__name__),self,payload)
         pair=None
         if path in {"/api/projects","/api/demo-project"} and payload.get("project_ai"):
             if payload.get("role")!="consultant" or self.headers.get_content_type()!="application/json" or not isinstance(payload["project_ai"],dict):
@@ -1656,7 +1663,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json_reply({"error":str(exc)},409)
             if path in {"/api/projects", "/api/demo-project"}:
                 try:
-                    if path=="/api/demo-project" and payload.get("mode")!="prepared":
+                    if path=="/api/demo-project" and payload.get("mode")=="collaboration":
+                        from collaboration_demo import create
+                        result=create(__import__(__name__))
+                    elif path=="/api/demo-project" and payload.get("mode")!="prepared":
                         raw=demo_template()
                         result=create_project(dict(title=raw["title"],question=raw["question"],description=raw["description"]),pair=pair,example=True)
                         p=active_project()

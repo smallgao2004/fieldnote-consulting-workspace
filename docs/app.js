@@ -913,7 +913,7 @@
       const id=esc(project.id), title=esc(project.title);
       const [label,tone]=railStatus(project);
       return '<div class="rail-project-row" data-project-row="'+id+'"><button type="button" data-open="'+id+'" class="rail-project '+(project.id===s.project?.id?"current":"")+'">'+
-        '<span class="rail-status" data-tone="'+tone+'" title="'+label+'" role="img" aria-label="'+label+'"></span><span class="rail-project-title" title="'+title+'">'+(project.example_copy?"体验副本 · "+esc(project.id.slice(-5).toUpperCase()):title)+'</span></button>'+
+        '<span class="rail-status" data-tone="'+tone+'" title="'+label+'" role="img" aria-label="'+label+'"></span><span class="rail-project-title" title="'+title+'">'+(project.collaboration_demo?"沟通改稿 · "+esc(project.id.slice(-5).toUpperCase()):project.example_copy?"体验副本 · "+esc(project.id.slice(-5).toUpperCase()):title)+'</span></button>'+
         projectMenuButton(project,"rail-project-menu")+'</div>';
     }).join("");
   }
@@ -1041,10 +1041,176 @@
       '<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="draft" aria-hidden="true"></span>准备中</p>'+
       '<h3>'+esc(demoProjects.draft_title)+'</h3><p>从空白项目开始，每次操作均由你点击，逐步完成搭建、审阅与交付。</p>'+
       '<button type="button" class="button-secondary" data-action="open-draft-demo"'+(openingDemo?' disabled':'')+'>'+(openingDemo?"正在创建…":"创建体验副本")+'</button></article>'+
+      '<article class="overview-example collaboration-example"><p class="overview-status"><span class="rail-status" data-tone="review" aria-hidden="true"></span>沟通与改稿</p><h3>沟通和修改体验</h3><p>从经理发起沟通开始，体验原文批注、顾问回复、AI 改稿、前后对照和重新确认。</p><button type="button" class="button-secondary" data-collaboration="create">创建沟通和修改体验副本</button></article>'+
       (complete?'<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="done" aria-hidden="true"></span>已结束</p>'+
       '<h3>'+esc(completeTitle)+'</h3><p>查看已完成的项目报告、原始资料、评审记录与最终交付文件。</p>'+
       '<div class="sample-links"><button class="button-primary" data-sample="report" data-open="'+esc(complete.id)+'">打开项目</button><button class="button-secondary" data-sample="report" data-open="'+esc(complete.id)+'">查看报告</button>'+""+'</div></article>':'')+'</div></section>';
   }
+
+  let collaborationGuide=null,collaborationStatus=null,collaborationBusy=false,creatingCollaboration=false;
+  const collaborationSteps=[
+    ['manager','chat','发起项目沟通','先看右侧的新建对话。名称、参与者和“参与者留言”已选好，请点击创建。','找到新建对话'],
+    ['manager','chat','经理发送修改背景','消息已填在输入框。请亲自点击发送，消息才会交给顾问。','到输入框发送'],
+    ['consultant','chat','顾问查看并回复','新消息首次打开会突出显示。回复已填好，请亲自发送，体验身份间的沟通。','到输入框回复'],
+    ['manager','report','在报告原文旁批注','选择示例原文后，批注内容会填好。请点击“提交选区批注”，意见才会保存。','选择示例原文'],
+    ['consultant','annotations','顾问定位批注原文','点击这条批注，直接回到原文。编号可展开、收起；处理入口在原文旁。','定位批注原文'],
+    ['consultant','annotations','向 AI 说明怎么改','修改要求已填好，但尚未发送。请亲自点击发送，再查看建议；可以继续补充要求。','打开批注处理对话'],
+    ['consultant','annotations','查看建议并应用修改','先检查建议文字，再点击“应用到报告并校验”。预设演练只改措辞，数据和计算不变。','查看并应用修改'],
+    ['consultant','report','顾问重新提交报告','改稿已保存成新版本。请点击“重新提交给项目经理”，经理才能看到这一版。','找到重新送审按钮'],
+    ['manager','report','经理核对修改并结束批注','查看前后对照和新报告，点击原位编号，再由批注提出者点击“结束批注”。已回复的事项已从提醒数量中减去。','打开这条批注'],
+    ['manager','chat','结束本次沟通','对话和双方回复仍然保留。点击“结束沟通”，它会移入可收起的“已完成”。','找到结束沟通'],
+    ['manager','overview','确认修改后的报告','审阅说明已准备好。核对后请点击“批准并提供给委员会”，完成这一轮改稿流转。','找到批准按钮'],
+    ['consultant','report','沟通和修改体验完成','这一轮沟通、原文批注、顾问回复、修改、重新送审和确认均有记录。项目还可以继续进入委员会与交付阶段。','结束本次体验']
+  ];
+  const collaborationKey=id=>'fieldnote-collaboration-tour:'+id;
+  const activeCollaboration=()=>collaborationGuide?.id===s.project?.id&&!!s.project?.collaboration_demo;
+  function saveCollaboration(){if(collaborationGuide)localStorage.setItem(collaborationKey(collaborationGuide.id),JSON.stringify(collaborationGuide));}
+  function restoreCollaboration(id){
+    collaborationGuide=null;collaborationStatus=null;
+    if(!s.project?.collaboration_demo)return;
+    try{collaborationGuide=JSON.parse(localStorage.getItem(collaborationKey(id)));}catch{}
+    if(!collaborationGuide||!collaborationSteps[collaborationGuide.step])collaborationGuide={id,step:0,paused:false};
+  }
+  function collaborationCoach(){
+    if(!activeCollaboration())return '';
+    const g=collaborationGuide,[role,view,title,body,label]=collaborationSteps[g.step];
+    if(g.paused)return '<button class="tour-resume" data-collaboration="resume">'+(g.finished?'查看沟通和修改体验记录':'继续沟通和修改体验')+' →</button>';
+    const done=(collaborationStatus?.frontier||0)>g.step;
+    return '<section class="coach collaboration-coach" data-collaboration-coach aria-label="沟通和修改体验引导"><span class="tour-index">'+(g.step+1)+' / '+collaborationSteps.length+'</span><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+'</p><small>独立体验副本 · 默认使用预设改稿演练，自由修改要求需配置项目 API</small></div><div class="tour-actions">'+
+      (g.step>0?'<button type="button" class="button-secondary" data-collaboration="previous">← 上一步</button>':'')+
+      '<button type="button" class="button-secondary" data-collaboration="'+(g.step===11?'finish':done?'next':'locate')+'">'+(g.step===11?'结束体验':done?'下一步 →':label)+'</button>'+
+      '<button type="button" class="text-button" data-collaboration="pause">暂停</button></div></section>';
+  }
+  async function refreshCollaboration(){
+    if(!activeCollaboration())return;
+    const id=s.project.id,role=s.role;
+    const status=await api('/api/collaboration-demo?'+new URLSearchParams({project:id,role}));
+    if(!activeCollaboration()||s.project.id!==id)return;
+    collaborationStatus=status;
+    const coach=root.querySelector('[data-collaboration-coach]');
+    if(coach)coach.outerHTML=collaborationCoach();
+    collaborationPrefill();collaborationModal();
+  }
+  async function createCollaborationDemo(button){
+    if(creatingCollaboration)return;creatingCollaboration=true;
+    if(button){button.disabled=true;button.textContent='正在准备报告副本…';}
+    try{
+      const response=await api('/api/demo-project','POST',{mode:'collaboration',role:'consultant'});
+      collaborationGuide={id:response.project.id,step:0,paused:false};saveCollaboration();
+      await openProject(response.project.id,'manager');
+    }finally{creatingCollaboration=false;if(button?.isConnected){button.disabled=false;button.textContent='创建沟通和修改体验副本';}}
+  }
+  function collaborationPrefill(){
+    if(!activeCollaboration()||(collaborationGuide.paused&&!collaborationGuide.finished)||!collaborationStatus)return;
+    const n=collaborationGuide.step,v=collaborationStatus;
+    const set=(selector,value)=>{const input=root.querySelector(selector);if(input&&!input.value){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}};
+    if(n===0){
+      set('#qa-create [name=title]',v.chat_title);
+      const mode=root.querySelector('#qa-create [name=mode][value=message]');if(mode)mode.checked=true;
+      const person=root.querySelector('#qa-create [name=participants][value=consultant]');if(person)person.checked=true;
+    }
+    if((n===1||n===2)&&v.frontier>n){
+      const input=root.querySelector('#qa-question'),send=root.querySelector('#project-qa-form .button-primary');
+      if(input){input.value='';input.readOnly=true;}
+      if(send){send.disabled=true;send.textContent='此步已发送';}
+    }
+    if((n===1||n===2)&&v.frontier<=n){
+      set('#qa-question',n===1?v.message:v.reply);
+      const mode=root.querySelector('#project-qa-form [name=mode]');if(mode)mode.value='message';
+    }
+    if(n===10)set('#manager-review [name=note]','原文修改与批注已核对，计算输入和结果保留，同意将修订稿提供给委员会。');
+    if(n===11&&!root.querySelector('[data-collaboration-completion]')){
+      root.querySelector('#result-content')?.insertAdjacentHTML('afterbegin',
+        '<section class="collaboration-completion" data-collaboration-completion><div><small>这一轮改稿已完成</small><h2>意见有去处，修改有记录</h2><p>沟通已归档 · 批注已结束 · 修订稿已批准</p></div>'+route('journey','查看全过程记录','button-secondary')+'</section>');
+    }
+    if(n===8&&!root.querySelector('[data-collaboration-compare]')){
+      const before=v.initial_sections?.[1]?.body,after=v.current_sections?.[1]?.body;
+      if(before&&after&&before!==after)root.querySelector('#result-content,#content-body')?.insertAdjacentHTML('afterbegin',
+        '<details class="collaboration-compare" data-collaboration-compare open><summary>这次修改了什么</summary><div><section><small>修改前</small><p>'+esc(before)+'</p></section><section><small>修改后</small><p>'+esc(after)+'</p></section></div><p>仅调整成立条件的说明；销量、投入、单辆贡献与代码计算结果保持不变。</p></details>');
+    }
+  }
+  function collaborationModal(){
+    const panel=document.querySelector('#comment-ai-panel');if(!panel||!activeCollaboration()||collaborationGuide.paused||!collaborationStatus)return;
+    const n=collaborationGuide.step;
+    if(![5,6].includes(n))return;
+    const input=panel.querySelector('textarea');
+    if(n===5&&input&&!input.value&&!panel.querySelector('.comment-ai-turn')){
+      input.value=collaborationStatus.ask;input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    let hint=panel.querySelector('[data-collaboration-modal]');
+    if(!hint){hint=document.createElement('div');hint.dataset.collaborationModal='';hint.className='collaboration-modal-note';panel.querySelector('.comment-ai-context').after(hint);}
+    const done=(collaborationStatus.frontier||0)>n;
+    hint.innerHTML='<small>预设演练 · 不调用实时模型，也不会自动发送</small><p>'+(n===5?'请检查输入框中的修改要求，由你点击发送。也可在项目 API 配置模型后自由提问。':'请检查建议，再手动应用；本次执行代码和业务规则校验，未进行实时 AI 独立复核。')+'</p>'+
+      (done?'<button type="button" class="button-secondary" data-collaboration="next">下一步 →</button>':'');
+    const apply=panel.querySelector('[data-ai-apply]');if(apply&&s.project.collaboration_demo)apply.textContent='应用到报告并校验';
+  }
+  async function visitCollaboration(){
+    if(!activeCollaboration())return;
+    const g=collaborationGuide;g.paused=false;saveCollaboration();
+    const [role,view]=collaborationSteps[g.step];
+    if(s.role!==role)await enterRole(role);
+    if(!activeCollaboration())return;
+    await refreshCollaboration();
+    if(view==='chat'){
+      await goWorkspace('chat');await refreshQuestions();
+      if(collaborationStatus.chat_id){qaChatId=collaborationStatus.chat_id;composeOpen=false;}
+      else if(g.step===0){composeOpen=true;qaCreating=true;}
+      renderQuestionContent();
+    }else await goWorkspace(view);
+    collaborationPrefill();
+    if([5,6].includes(g.step)&&collaborationStatus.comment_id){
+      await openCommentAI(collaborationStatus.comment_id);collaborationModal();
+    }
+  }
+  async function collaborationLocate(){
+    const g=collaborationGuide,v=collaborationStatus;if(!g||!v)return;
+    const n=g.step;
+    if(n===3){
+      await goWorkspace('report');imageIndex=0;renderBaseContent();
+      const line=[...root.querySelectorAll('#slide-text span')].find(el=>el.textContent.includes(v.quote));
+      if(line){
+        const start=line.textContent.indexOf(v.quote),range=document.createRange();
+        range.setStart(line.firstChild,start);range.setEnd(line.firstChild,start+v.quote.length);
+        getSelection().removeAllRanges();getSelection().addRange(range);
+      }
+      s.selected={selected_text:v.quote,target_id:'recommendation',anchor:'recommendation',section:'images',workspace_view:'report',report_page:0,version_id:''};
+      openAnnotationDialog();const input=document.querySelector('#annotation-form textarea');if(input)input.value=v.annotation;return;
+    }
+    if(n===4||n===8){
+      if(n===8){await goWorkspace('report');openCommentId=v.comment_id;showInlineComment();drawPins();}
+      else await openInlineComment(v.comment_id);
+      collaborationPrefill();return;
+    }
+    if(n===5||n===6){await openCommentAI(v.comment_id);collaborationModal();return;}
+    const selectors={0:'#qa-create',1:'#qa-question',2:'#qa-question',7:'[data-action=submit-generated]',9:'[data-chat-lifecycle=complete]',10:'#manager-review'};
+    let target=root.querySelector(selectors[n]);
+    if(!target){await visitCollaboration();target=root.querySelector(selectors[n]);}
+    target?.scrollIntoView({block:'center'});if(target?.tagName==='TEXTAREA')target.focus();
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-collaboration]');if(!button)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const act=button.dataset.collaboration;
+    if(act==='create'){void createCollaborationDemo(button).catch(error=>toast(error.message,true));return;}
+    if(collaborationBusy||!activeCollaboration())return;
+    collaborationBusy=true;
+    void (async()=>{
+      const g=collaborationGuide;
+      if(act==='pause'||act==='finish'){
+        g.paused=true;g.finished=act==='finish';saveCollaboration();document.querySelector('#comment-ai-panel')?.close();render();return;
+      }
+      await refreshCollaboration();
+      if(act==='previous')g.step=Math.max(0,g.step-1);
+      if(act==='next'){
+        if(collaborationStatus.frontier<=g.step){toast('请先完成当前页面中的操作。');return;}
+        g.step=Math.min(collaborationSteps.length-1,g.step+1);
+      }
+      if(act==='locate'){await collaborationLocate();return;}
+      document.querySelector('#comment-ai-panel')?.close();
+      saveCollaboration();await visitCollaboration();
+    })().catch(error=>toast(error.message,true)).finally(()=>{collaborationBusy=false;});
+  },true);
+
 
   // A guided copy starts empty. Sending always uses an explicit project control.
   let guide=null,template=null,tourBusy=false;
@@ -1081,6 +1247,7 @@
   const tourKey=id=>"fieldnote-build:"+id;
   const activeTour=()=>guide&&!guide.paused&&guide.id===s.project?.id&&s.project.guided_from_zero;
   function coach(){
+    if(activeCollaboration())return collaborationCoach();
     if(!guide||guide.id!==(s.project?.id||""))return "";
     const [role,view,title,body,label]=tourSteps[guide.step];
     if(guide.paused)return '<button class="tour-resume" data-tour="resume">继续体验 · '+title+' →</button>';
@@ -1131,6 +1298,7 @@
     root.querySelector(".create-intro").innerHTML='<h1>'+(guide.id?"项目设置":"从零搭建咨询项目")+'</h1>'+coach();
   }
   function prefill(){
+    collaborationPrefill();
     if(!activeTour())return;
     const n=guide.step;
     const completed=n<(guide.frontier??n);
@@ -1474,7 +1642,7 @@
     const composer=chat?.completed_at?'<footer class="discussion-closed">这段对话已完成，记录保留。'+(chat.creator===s.role?'需要继续时可重新打开。':'由发起者重新打开后可继续。')+'</footer>':'<form id="project-qa-form" class="discussion-composer"><textarea id="qa-question" name="question" rows="3" maxlength="1000" placeholder="'+(mode==='message'?'给参与者留言…':'关于这个项目，想问助手什么？')+'" required>'+esc(chat&&qaDrafts.get(qaDraftKey(chat))||'')+'</textarea><footer><label><select name="mode" aria-label="发送方式"><option value="ask" '+(mode==='ask'?'selected':'')+'>问项目助手</option><option value="message" '+(mode==='message'?'selected':'')+'>参与者留言</option></select></label><span id="qa-status" role="status">'+(busy?'正在核对项目依据…':'')+'</span><button class="button-primary" '+(busy?'disabled':'')+'>发送 ↑</button></footer></form>';
     const thread=chat?'<header class="discussion-heading"><div><h2>'+esc(chat.title)+'</h2><small>'+esc(people(chat.participants))+' · '+(chat.completed_at?'已完成':chat.participants.length===1?'当前身份可见':'共同查看')+'</small></div>'+stateAction+'</header><div class="discussion-log">'+(messages||'<div class="discussion-empty"><strong>'+(mode==='message'?'给参与者留言':'向项目助手提问')+'</strong><p>'+(mode==='message'?'留言只发送给选定的参与者，助手不会自动回复。':'助手会结合这个项目的资料和处理记录回答。')+'</p></div>')+'</div>'+composer:'<div class="discussion-empty"><h2>项目沟通</h2><p>新建一段对话，选择沟通方式和参与者。</p><button class="button-primary" data-action="new-qa-chat">新建对话</button></div>';
     content.innerHTML='<header class="qa-page-head"><h1>项目沟通</h1><button class="text-button" data-action="read-all" '+(unreadAll()?'':'hidden')+'>全部标为已读</button></header><p class="qa-error" role="status">'+esc(qaError)+'</p><div class="discussion-layout"><aside class="discussion-sidebar"><button class="button-secondary discussion-new" data-action="new-qa-chat">＋ 新建对话</button>'+list+'</aside><section class="discussion-main">'+(composeOpen?create:thread)+'</section></div>';
-    renderInboxBadge();
+    renderInboxBadge();collaborationPrefill();
     const highlight=content.querySelector('.discussion-new-divider');
     if(highlight)highlight.scrollIntoView({block:'nearest'});
   }
@@ -1651,7 +1819,7 @@
   async function openCommentAI(id){
     if(s.role!=='consultant')return;
     const existing=document.querySelector('#comment-ai-panel');
-    if(existing){if(existing.dataset.comment===id)return;existing.close();}
+    if(existing){if(existing.open&&existing.dataset.comment===id)return;existing.close();existing.remove();}
     const comment=s.comments.find(c=>c.id===id);if(!comment)return;
     const pid=s.project.id,key=pid+':'+id;
     const panel=document.createElement('dialog');panel.id='comment-ai-panel';panel.dataset.comment=id;
@@ -1677,7 +1845,7 @@
         (info.signed?'已签收项目可保存处理建议并回复，原报告保留。':info.proposal&&!info.can_apply?'可继续讨论，或将处理建议回复给提出者。':'');
       actions.innerHTML=info.proposal&&!info.closed?'<button type="button" class="button-secondary" data-ai-reply '+(busy?'disabled':'')+'>保存建议并回复</button>'+
         (info.can_apply?'<button type="button" class="button-primary" data-ai-apply '+(busy?'disabled':'')+'>应用到报告并复核</button>':''):'';
-      log.scrollTop=log.scrollHeight;
+      log.scrollTop=log.scrollHeight;collaborationModal();
       if(running){clearTimeout(pollTimer);pollTimer=setTimeout(()=>load().catch(error),1200);}
     }
     async function load(){
@@ -1696,7 +1864,7 @@
         info=await api('/api/comment-ai','POST',{project_id:pid,role:'consultant',comment_id:id,action:'ask',text});
         input.value='';commentAIDrafts.delete(key);
       }catch(err){error(err);}
-      finally{commentAIPending.delete(key);display();input.focus();}
+      finally{commentAIPending.delete(key);display();input.focus();if(activeCollaboration())void refreshCollaboration().catch(()=>{});}
     }
     form.onsubmit=e=>{e.preventDefault();const text=input.value.trim();if(text)void send(text);};
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}};
@@ -1707,6 +1875,8 @@
         info=await api('/api/comment-ai','POST',{project_id:pid,role:'consultant',comment_id:id,action,
           text:action==='reply'?[info.proposal.answer,info.proposal.replacement?'建议文字：'+info.proposal.replacement:''].filter(Boolean).join('\n\n'):undefined});
         display();
+        if(action==='apply')await load();
+        if(activeCollaboration())await refreshCollaboration();
         if(action==='reply'){
           await refreshRequests();toast('已将处理建议回复给批注提出者');panel.close();
         }
@@ -1715,6 +1885,7 @@
     try{await load();}
     catch(err){error(err);}
     if(panel.isConnected)input.focus();
+    collaborationModal();
   }
 
   const assistantDraft=new Map(),agentPending=new Set();
@@ -1973,6 +2144,9 @@
   }
   async function openInlineComment(id) {
     const selected=s.comments.find(c=>c.id===id);if(!selected)return;
+    if(activeCollaboration()&&collaborationGuide.step===4&&collaborationStatus?.comment_id===id){
+      await api('/api/collaboration-demo','POST',{action:'viewed'});await refreshCollaboration();
+    }
     if(await openContextComment(selected))return;
     const origin=await api("/api/comment-origin?"+new URLSearchParams({project:s.project.id,role:s.role,comment:id}));
     annotationOrigin=origin.report;annotationOriginLabel=origin.label;
@@ -2988,7 +3162,7 @@
     openRequestId=null;
     const response=await api("/api/project?id="+encodeURIComponent(id)+"&role="+role);
     Object.assign(s,response,{role,historyVersion:null,section:"summary",committee_report:response.committee_report||null});
-    annotationOrigin=null;resetDesk();restoreTour(id);
+    annotationOrigin=null;resetDesk();restoreTour(id);restoreCollaboration(id);
     s.page=s.final_report?.completed_at?"archive":role==="consultant"?(s.manager_review?"base":"desk"):"work";
     resultTab="todo";managerTab="images";committeeTab="images";committeeUnits=null;committeeDetailsOpen=false;
     if(s.final_report?.completed_at){s.page=role==="consultant"?"base":"work";s.section="summary";resultTab="images";}
@@ -2998,6 +3172,7 @@
     imageIndex=0;
     s.activeNode="";
     history.replaceState(null,"","?project="+encodeURIComponent(id)+"&identity="+role);
+    if(activeCollaboration()&&!collaborationGuide.paused)return visitCollaboration();
     if(guide&&!guide.paused)return visitStep();
     render();
     if(s.pipeline?.job?.status==="running")pipelineTimer=setTimeout(()=>refreshPipeline(false).catch(error=>toast(error.message,true)),1000);
@@ -3334,6 +3509,7 @@
     if(event.target.matches(".committee-details")) committeeDetailsOpen=event.target.open;
   },true);
   function refreshVisibleProject() {
+    if(activeCollaboration())void refreshCollaboration().catch(()=>{});
     if(s.page==="home") void refreshProjectOverview().catch(()=>{});
     if(s.role&&s.project) void refreshQuestions().catch(()=>{});
     if(s.project) refreshProgress().catch(()=>{});
@@ -3441,7 +3617,7 @@
   }
   function pipelineHeading(){
     const run=s.pipeline||{}, job=run.job||{}, running=job.status==="running";
-    const labels={needs_confirmation:"待顾问确认",confirmed:"数据已确认",verified:"独立复核通过",review_failed:"复核退回"};
+    const labels={needs_confirmation:"待顾问确认",confirmed:"数据已确认",verified:run.check?.demo?"示例规则校验通过":"独立复核通过",review_failed:"复核退回"};
     const model=run.models?.length?run.models.join("  /  "):"待连接模型";
     return '<div class="pipeline-status"><div><span class="pipeline-state '+(run.check?.ok?"is-ok":"")+'">'+esc(running?job.phase:labels[run.status]||"待核验")+'</span><small>'+esc(model)+'</small></div>'+
       (running?'<span class="working-indicator" role="status">正在处理，可继续沟通</span>':job.status==="failed"?'<p class="pipeline-error">'+esc(job.error)+'</p>':"")+'</div>';

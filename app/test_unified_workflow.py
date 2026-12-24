@@ -535,6 +535,55 @@ class UnifiedWorkflow(unittest.TestCase):
         finally:
             app.PROJECTS.pop(pid,None)
 
+    def test_collaboration_demo_independent_copy_and_manual_revision_flow(self):
+        import collaboration_demo as demo
+        p=self.call('/api/demo-project',dict(mode='collaboration',role='consultant'))
+        pid=p['project']['id']
+        self.assertTrue(p['project']['collaboration_demo'])
+        self.assertEqual(p['role'],'manager')
+        self.assertEqual(p['manager_review']['status'],'pending')
+        self.assertIsNone(p['final_report'])
+        self.assertFalse(app.PROJECTS[pid]['comments'])
+        before=deepcopy(app.PROJECTS[pid]['data']['report_sections'])
+        original_result=deepcopy(app.PROJECTS[pid]['assessment'])
+        def status():return self.call('/api/collaboration-demo?project='+pid+'&role=consultant')
+        def post(path,role='consultant',**kw):return self.call(path,dict(project_id=pid,role=role,**kw))
+        self.assertEqual(status()['frontier'],0)
+        chat=post('/api/project-qa',role='manager',action='create',title=demo.CHAT_TITLE,mode='message',participants=['consultant'])['chat']['id']
+        self.assertEqual(status()['frontier'],1)
+        post('/api/project-qa',role='manager',action='message',chat_id=chat,question=demo.MESSAGE)
+        post('/api/project-qa',action='message',chat_id=chat,question=demo.REPLY)
+        c=post('/api/comments',role='manager',text=demo.ANNOTATION,selected_text=demo.QUOTE,section='images',workspace_view='report',report_page=0)['comment']['id']
+        self.assertEqual(status()['frontier'],4)
+        post('/api/collaboration-demo',action='viewed')
+        self.assertEqual(status()['frontier'],5)
+        initial=self.call('/api/comment-ai?project='+pid+'&comment='+c+'&role=consultant')
+        self.assertFalse(initial['messages'])
+        proposed=post('/api/comment-ai',comment_id=c,action='ask',text=demo.ASK)
+        self.assertTrue(proposed['proposal']['demo'])
+        self.assertTrue(proposed['can_apply'])
+        self.assertEqual(app.PROJECTS[pid]['data']['report_sections'],before)
+        post('/api/comment-ai',comment_id=c,action='ask',text=demo.FOLLOWUP)
+        applied=post('/api/comment-ai',comment_id=c,action='apply')
+        self.assertEqual(applied['proposal']['status'],'applied')
+        self.assertEqual(status()['frontier'],7)
+        self.assertEqual(app.PROJECTS[pid]['assessment']['sales_units'],original_result['sales_units'])
+        self.assertEqual(app.PROJECTS[pid]['assessment']['net_contribution_yuan'],original_result['net_contribution_yuan'])
+        self.assertEqual(app.PROJECTS[pid]['data']['report_sections'][1]['body'],before[1]['body'].replace(demo.QUOTE,demo.REPLACEMENTS[demo.FOLLOWUP]))
+        self.assertTrue(app.PROJECTS[pid]['data']['review_record']['demo'])
+        post('/api/research/submit-generated')
+        self.assertEqual(status()['frontier'],8)
+        post('/api/comments/'+c+'/confirm',role='manager')
+        post('/api/project-qa',role='manager',action='complete',chat_id=chat)
+        self.assertEqual(status()['frontier'],10)
+        review=app.PROJECTS[pid]['manager_review']
+        post('/api/manager-review',role='manager',action='approve',review_id=review['id'],note='修改已核对。')
+        self.assertEqual(status()['frontier'],11)
+        self.assertTrue(status()['finished'])
+        other=self.call('/api/demo-project',dict(mode='collaboration',role='consultant'))
+        self.assertNotEqual(other['project']['id'],pid)
+        self.assertFalse(app.PROJECTS[other['project']['id']]['comments'])
+
     def test_project_model_scope(self):
         import local_models,model_qa
         from concurrent.futures import ThreadPoolExecutor

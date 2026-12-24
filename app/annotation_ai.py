@@ -110,6 +110,9 @@ def handle(app, h, payload, get=False):
                 info = public(app, p, c)
                 if not info['can_apply']:
                     raise ValueError('当前建议不能直接应用。请重新生成建议，或将处理意见回复给提出者。')
+                if c.get('ai_proposal',{}).get('demo'):
+                    import collaboration_demo
+                    return h.json_reply(collaboration_demo.apply_proposal(app,p,c))
                 with local_models.for_project(p['id']):
                     if len(local_models.configs()) < 2:
                         raise ValueError('应用报告修改前，请在项目 API 中配置不同的独立复核模型。')
@@ -132,6 +135,10 @@ def handle(app, h, payload, get=False):
             question = str(payload.get('text') or '请根据这条批注和项目原文，给出具体修改建议与可替换的文字。').strip()
             if not 1 <= len(question) <= 3000:
                 raise ValueError('请填写 1 至 3,000 字的修改要求。')
+            if p.get('collaboration_demo'):
+                import collaboration_demo
+                if question in collaboration_demo.REPLACEMENTS:
+                    return h.json_reply(collaboration_demo.propose(app,p,c,question))
             pipeline.ensure(p)
             context_p, context_c = deepcopy(p), deepcopy(c)
             expected_turns = len(c.get('ai_thread', []))

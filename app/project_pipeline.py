@@ -356,7 +356,9 @@ def commit(app,project,run):
     app.DATA=deepcopy(data)
     app.RESULT=deepcopy(result)
     app.NODES=deepcopy(project['nodes'])
-    app.create_version('顾问修订 · 独立复核通过')
+    label=('预设改稿演练 · 代码与规则校验' if run.get('check',{}).get('demo') else
+           '原案例复核记录 · 副本重新计算' if run.get('check',{}).get('replay') else '顾问修订 · 独立复核通过')
+    app.create_version(label)
     if project['case_id'] in project.get('scenario_data',{}):
         project['scenario_data'][project['case_id']]={'data':deepcopy(data),'assessment':deepcopy(result),'nodes':deepcopy(project['nodes'])}
     run['source_revision']=stamp(project)
