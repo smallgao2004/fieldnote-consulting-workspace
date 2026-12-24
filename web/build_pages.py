@@ -36,9 +36,9 @@ assets={}
 for name in ['pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip']:
     packed=gzip.compress((vendor/name).read_bytes(),compresslevel=9,mtime=0)
     chunks=[]
-    for start in range(0,len(packed),384000):
-        file=name+'.'+str(start//384000)+'.bin'
-        (chunk_dir/file).write_bytes(packed[start:start+384000])
+    for start in range(0,len(packed),96000):
+        file=name+'.'+str(start//96000)+'.bin'
+        (chunk_dir/file).write_bytes(packed[start:start+96000])
         chunks.append('runtime/chunks/'+file)
     assets[name]=dict(chunks=chunks,size=len(packed))
 (OUT/'runtime-assets.json').write_text(json.dumps(assets),encoding='utf8')
@@ -56,7 +56,7 @@ with zipfile.ZipFile(OUT/'workspace.zip','w',zipfile.ZIP_DEFLATED) as z:
     with zipfile.ZipFile(wheel) as pdf:
         for n in pdf.namelist():
             if n.startswith('pypdf/') or '.dist-info/licenses/' in n:z.writestr('fieldnote/'+n,pdf.read(n))
-for f in ['index.html','browser.js','browser-worker.js','browser_adapter.py','browser.css','status.json','HOSTING.md']:
+for f in ['index.html','browser.js','browser-worker.js','browser_adapter.py','browser.css','status.json','HOSTING.md','bootstrap.json']:
     shutil.copy2(HERE/f,OUT/f)
 (OUT/'.nojekyll').write_text('')
 print('Built',OUT)

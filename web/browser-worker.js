@@ -28,7 +28,7 @@ async function initialize(){
       status("正在载入工作区 · "+Math.round(received/total*100)+"%");
     }
   }
-  await Promise.all([download(),download(),download(),download()]);
+  await Promise.all(Array.from({length:8},()=>download()));
   const binaries=new Map();
   for(const [name] of items){
     const stream=new Blob(buffers.get(name)).stream().pipeThrough(new DecompressionStream("gzip"));

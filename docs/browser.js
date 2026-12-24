@@ -2,7 +2,12 @@
   "use strict";
   const nativeFetch=window.fetch.bind(window);
   const home=new URL("./",location.href);
-  const version="pages-20261224-2";
+  const version="pages-20261224-3";
+  let booted=false,progress="正在准备分析环境";
+  const bootstrap=nativeFetch(new URL("bootstrap.json?v="+version,home)).then(r=>r.json());
+  let cachedListing=null;
+  try{cachedListing=JSON.parse(localStorage.getItem("fieldnote-browser-project-list")||"null")}catch{}
+
   const waiting=new Map();
   let number=0,readyResolve,readyReject;
   const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject});
@@ -24,9 +29,19 @@
   worker.onerror=e=>fatal(e.message||"工作区运行环境未能启动");
   port.onmessage=e=>{
     const m=e.data;
-    if(m.type==="status"){if(loading?.isConnected)loading.textContent=m.text;return;}
+    if(m.type==="status"){
+      progress=m.text;
+      if(loading?.isConnected)loading.textContent=m.text;
+      document.querySelectorAll(".browser-save-button").forEach(b=>b.textContent=m.text);
+      return;
+    }
     if(m.type==="fatal"){fatal(m.error);return;}
-    if(m.type==="ready"){readyResolve();return;}
+    if(m.type==="ready"){
+      booted=true;readyResolve();
+      document.querySelectorAll(".browser-save-button").forEach(b=>b.textContent="浏览器保存 · 备份");
+      window.dispatchEvent(new Event("focus"));
+      return;
+    }
     if(m.type==="result"){
       const pending=waiting.get(m.id);if(!pending)return;
       waiting.delete(m.id);
@@ -51,7 +66,19 @@
     const method=(init.method||(input instanceof Request?input.method:"GET")).toUpperCase();
     let body=init.body;
     if(body===undefined&&input instanceof Request&&method!=="GET")body=await input.clone().text();
+    if(!booted&&method==="GET"){
+      const data=await bootstrap;
+      const requested=new URL(path,location.origin);
+      let result=null;
+      if(requested.pathname==="/api/projects")result=cachedListing||data.projects;
+      else if(requested.pathname==="/api/demo-template")result=data.template;
+      else if(requested.pathname==="/api/project"&&requested.searchParams.get("id")==="demo-completed")result=data.report[requested.searchParams.get("role")||"consultant"];
+      if(result)return new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json; charset=utf-8"}});
+    }
     const r=await rpc("request",{path,method,body:body||"",headers,host:location.host});
+    if(method==="GET"&&path.startsWith("/api/projects")&&r.status===200){
+      try{localStorage.setItem("fieldnote-browser-project-list",new TextDecoder().decode(decode(r.body)))}catch{}
+    }
     return new Response(decode(r.body),{status:r.status,headers:r.headers});
   };
   async function downloadResponse(response,filename,preview){
@@ -81,7 +108,7 @@
     document.querySelectorAll(".workspace-header").forEach(header=>{
       if(header.querySelector("[data-browser-storage]"))return;
       const button=document.createElement("button");button.type="button";button.dataset.browserStorage="";
-      button.className="browser-save-button";button.textContent="浏览器保存 · 备份";header.append(button);
+      button.className="browser-save-button";button.textContent=booted?"浏览器保存 · 备份":progress;header.append(button);
     });
     document.querySelectorAll("iframe[src]").forEach(async frame=>{
       const path=apiPath(frame.getAttribute("src"));if(!path||frameRequests.has(frame))return;
@@ -125,7 +152,7 @@
   }
   // Export only the stable browser API for functional checks.
   window.FIELDNOTE_BROWSER=Object.freeze({ready,backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
-  ready.then(()=>{
+  bootstrap.then(()=>{
     const script=document.createElement("script");
     script.src=new URL("app.js?v="+version,home).href;
     script.onerror=()=>fatal("页面程序下载失败");
