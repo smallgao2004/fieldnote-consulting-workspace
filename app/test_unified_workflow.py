@@ -398,6 +398,50 @@ class UnifiedWorkflow(unittest.TestCase):
             local_models.save_override(pid)
             app.PROJECTS.pop(pid,None)
 
+    def test_discussion_modes_and_creator_lifecycle(self):
+        p=self.call('/api/projects',dict(title='讨论分类核对'))
+        pid=p['project']['id']
+        def action(kind,role='consultant',**kw):
+            return self.call('/api/project-qa',dict(project_id=pid,role=role,action=kind,**kw))
+        chat=action('create',title='核对客户范围',mode='message',participants=['manager'])['chat']
+        self.assertEqual(chat['mode'],'message')
+        cid=chat['id']
+        action('message',chat_id=cid,question='先核对范围。')
+        with self.assertRaises(HTTPError):action('complete',role='manager',chat_id=cid)
+        closed=action('complete',chat_id=cid)['chat']
+        self.assertTrue(closed['completed_at'])
+        with self.assertRaises(HTTPError):action('message',role='manager',chat_id=cid,question='不应写入已结束对话。')
+        persisted=json.loads(app.STATE_FILE.read_text(encoding='utf8'))
+        saved=next(q for q in persisted['projects'] if q['id']==pid)['qa_chats'][0]
+        self.assertEqual(saved['mode'],'message')
+        self.assertEqual(saved['completed_at'],closed['completed_at'])
+        self.assertNotIn('completed_at',action('reopen',chat_id=cid)['chat'])
+        replied=action('message',role='manager',chat_id=cid,question='范围已核对。')['chat']
+        self.assertEqual(len(replied['messages']),2)
+        with self.assertRaises(HTTPError):action('create',title='无效类型',mode='invalid',participants=[])
+
+    def test_all_roles_can_annotate_completed_case_without_changing_signed_report(self):
+        app.load_demo_archive()
+        pid=app.DEMO_ARCHIVE_ID
+        before=deepcopy(app.PROJECTS[pid]['final_report'])
+        created=[]
+        try:
+            for role in ['consultant','manager','committee']:
+                c=self.call('/api/comments',dict(project_id=pid,role=role,text='核对这句话：'+role,
+                    selected_text='三年',section='images',workspace_view='report',report_page=0))['comment']
+                created.append(c['id'])
+                self.assertEqual(c['workspace_view'],'report')
+                self.assertIn('report',self.call('/api/comment-origin?project='+pid+'&role=consultant&comment='+c['id']))
+                self.call('/api/comments/'+c['id']+'/confirm',dict(project_id=pid,role=role))
+            self.assertEqual(app.PROJECTS[pid]['final_report'],before)
+            activity=json.loads((app.DATA_DIR/'demo_activity.json').read_text(encoding='utf8'))
+            self.assertTrue(set(created)<={c['id'] for c in activity['comments']})
+            app.load_demo_archive()
+            self.assertTrue(all(c['resolved'] for c in app.PROJECTS[pid]['comments'] if c['id'] in created))
+            self.assertEqual(app.PROJECTS[pid]['final_report'],before)
+        finally:
+            app.PROJECTS.pop(pid,None)
+
     def test_project_model_scope(self):
         import local_models,model_qa
         from concurrent.futures import ThreadPoolExecutor

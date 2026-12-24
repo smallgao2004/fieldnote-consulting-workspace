@@ -4,6 +4,7 @@ from pathlib import Path
 from email.message import Message
 from urllib.error import HTTPError,URLError
 import urllib.request
+from urllib.parse import urlsplit
 
 sys.path.insert(0,"/fieldnote")
 os.environ["FIELDNOTE_DATA_DIR"]="/workspace"
@@ -24,8 +25,26 @@ class BrowserOpener:
         if isinstance(request,str):request=urllib.request.Request(request,data)
         xhr=XMLHttpRequest.new()
         try:
-            xhr.open(request.get_method(),request.full_url,False)
+            url=request.full_url
+            bridge_token=None
+            if urlsplit(url).hostname=="aiapi.usst.edu.cn":
+                if urlsplit(url).scheme!="https" or urlsplit(url).path!="/v1/chat/completions":
+                    raise URLError("学校 API 服务地址请填写 https://aiapi.usst.edu.cn/v1。")
+                health=XMLHttpRequest.new()
+                try:
+                    health.open("GET","http://127.0.0.1:8792/healthz",False)
+                    health.timeout=5000
+                    health.send()
+                    info=json.loads(str(health.responseText))
+                    if int(health.status)!=200 or info.get("service")!="fieldnote-school-api":raise ValueError()
+                    bridge_token=info["token"]
+                except Exception as exc:
+                    raise URLError("本地连接服务未启动，或浏览器未允许本地网络访问。请启动学校 API 连接服务后重试。") from exc
+                url="http://127.0.0.1:8792/v1/chat/completions"
+            xhr.open(request.get_method(),url,False)
+            xhr.timeout=int((timeout or 160)*1000)
             xhr.responseType="arraybuffer"
+            if bridge_token:xhr.setRequestHeader("X-Fieldnote-Bridge",bridge_token)
             for k,v in request.header_items():
                 if k.lower() not in {"content-length","host","origin","user-agent","connection"}:xhr.setRequestHeader(k,v)
             if request.data:
@@ -41,9 +60,11 @@ class BrowserOpener:
             if status>=400:raise HTTPError(request.full_url,status,str(xhr.statusText),headers,io.BytesIO(raw))
             if not status:raise ValueError("empty response")
             return BrowserResponse(raw,headers,status,request.full_url)
-        except HTTPError:raise
+        except (HTTPError,URLError):raise
         except Exception as exc:
-            raise URLError("浏览器无法连接此 API，请检查服务地址及其跨域设置。") from exc
+            if str(getattr(exc,"name",""))=="TimeoutError":
+                raise URLError("模型响应超时，请稍后重试。") from exc
+            raise URLError("浏览器无法连接此 API。请检查服务地址、网络，以及服务是否允许来自 https://smallgao2004.github.io 的跨域请求。") from exc
 
 urllib.request.build_opener=lambda *a,**kw:BrowserOpener()
 urllib.request.urlopen=lambda req,data=None,timeout=None,**kw:BrowserOpener().open(req,data,timeout,**kw)
@@ -58,13 +79,15 @@ project_pipeline.threading=types.SimpleNamespace(Thread=DeferredThread)
 app.initialise()
 original_model_status=model_qa.model_status
 def browser_model_status(pid=None):
-    return dict(original_model_status(pid),browser=True,persistent=True,storage="browser")
+    status=original_model_status(pid)
+    local=urlsplit(status.get("base_url","")).hostname=="aiapi.usst.edu.cn"
+    return dict(status,browser=True,persistent=True,storage="browser",transport="local-bridge" if local else "direct")
 model_qa.model_status=browser_model_status
 app.model_status=browser_model_status
 original_test_models=model_qa.test_models
 def browser_test_models(payload):
-    if not payload.get("reviewer","").strip():
-        raise model_qa.ModelError("请填写独立复核模型 ID，浏览器工作区没有默认的复核服务。")
+    # A primary model is enough for questions and workbench tasks. Report generation
+    # still checks that a separate reviewer has been configured.
     return original_test_models(payload)
 model_qa.test_models=browser_test_models
 

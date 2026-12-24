@@ -71,12 +71,12 @@ def test_models(payload):
     if not model or not key or not key.isascii() or any(char.isspace() for char in key):
         raise ModelError("请填写模型 ID 和该地址对应的有效 API Key。")
     config = base, model, key
-    request_completion(config, [{"role": "user", "content": "Reply with OK."}], timeout=18)
+    request_completion(config, [{"role": "user", "content": "Reply with OK."}], timeout=60)
     pair=[config]
     if reviewer:
         if reviewer==model:raise ModelError("请使用不同的模型独立复核。")
         pair.append((base,reviewer,key))
-        request_completion(pair[1],[{"role":"user","content":"Reply with OK."}],timeout=18)
+        request_completion(pair[1],[{"role":"user","content":"Reply with OK."}],timeout=60)
     return pair
 
 
@@ -227,14 +227,25 @@ def request_completion(config, messages, timeout=160):
             raise ValueError()
         return content.strip()
     except HTTPError as error:
+        detail=error.read(4096).decode("utf8","replace")
         if error.code==400:
-            detail=error.read(4096).decode("utf8","replace")
             if "context" in detail.lower() or "tokens" in detail.lower():
                 raise ModelError("本次资料上下文过长，请缩小问题范围。项目原件和历史记录仍已保留。") from None
+        if error.code in (502,504):
+            try:
+                message=json.loads(detail).get("error",{}).get("message","")
+                if isinstance(message,str) and message.startswith(("本地连接服务","学校模型")):
+                    raise ModelError(message) from None
+            except (ValueError,TypeError,AttributeError):pass
         messages = {401: "模型 API 拒绝了凭据，请检查 API Key。", 403: "模型 API 拒绝了请求，请检查模型权限。",
                     404: "模型或 API 路径有误，请检查模型名称与 Base URL。", 429: "模型 API 达到限额或请求过多。"}
         raise ModelError(messages.get(error.code, f"模型 API 返回 HTTP {error.code}。")) from None
-    except (URLError, TimeoutError, OSError):
-        raise ModelError("模型 API 连接失败或超时，请检查地址和网络。") from None
+    except URLError as error:
+        reason=str(error.reason)
+        if any(word in reason for word in ("浏览器","本地连接","学校 API","模型响应超时")):
+            raise ModelError(reason) from None
+        raise ModelError("模型 API 连接失败，请检查服务地址、网络或校园 VPN。") from None
+    except (TimeoutError, OSError):
+        raise ModelError("模型 API 响应超时，请稍后重试。连接测试最多等待 60 秒。") from None
     except (AttributeError, IndexError, KeyError, ValueError, TypeError):
         raise ModelError("模型返回的答复格式不完整，请重试或更换模型。") from None

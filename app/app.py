@@ -358,6 +358,9 @@ def active_project() -> dict:
 
 def persist_active() -> None:
     if ACTIVE_PROJECT_ID == DEMO_ARCHIVE_ID:
+        project=active_project()
+        project['comments']=deepcopy(COMMENTS)
+        save_discussion(project)
         return
     project = active_project()
     project.update({
@@ -706,13 +709,19 @@ def load_demo_archive() -> None:
     discussions=DATA_DIR/'demo_discussions.json'
     if discussions.is_file():
         project['qa_chats']=json.loads(discussions.read_text(encoding='utf8'))['chats']
+    activity=DATA_DIR/'demo_activity.json'
+    if activity.is_file():
+        saved=json.loads(activity.read_text(encoding='utf8'))
+        for key in ('comments','qa_chats','assistant_threads'):
+            if key in saved:project[key]=saved[key]
     PROJECTS[DEMO_ARCHIVE_ID] = project
 
 
 def save_discussion(project):
     if project['id']==DEMO_ARCHIVE_ID:
         # Keep discussions separate from the immutable completed case and its signed files.
-        write_json(DATA_DIR/'demo_discussions.json',dict(chats=project.get('qa_chats',[])))
+        write_json(DATA_DIR/'demo_activity.json',{key:project.get(key,{} if key=='assistant_threads' else [])
+                   for key in ('comments','qa_chats','assistant_threads')})
     else:
         save_projects()
 
@@ -1245,7 +1254,7 @@ class Handler(BaseHTTPRequestHandler):
                 original=source["messages"][index]
                 forwarded={"role":role,"text":original["text"],"created_at":now_text(),"forwarded_from":{"role":original["role"],"created_at":original["created_at"],"title":source["title"]}}
                 if original.get("answer"):forwarded["answer"]=deepcopy(original["answer"])
-                chat={"id":uuid.uuid4().hex,"title":str(payload.get("title") or "转发讨论")[:80],"creator":role,"participants":list(dict.fromkeys([role,*people])),"messages":[forwarded]}
+                chat={"id":uuid.uuid4().hex,"title":str(payload.get("title") or "转发讨论")[:80],"creator":role,"participants":list(dict.fromkeys([role,*people])),"mode":"message","created_at":now_text(),"messages":[forwarded]}
                 project.setdefault("qa_chats",[]).append(chat)
                 save_discussion(project)
                 return self.json_reply({"chat":chat},201)
@@ -1256,11 +1265,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(participants, list) or len(participants) > 3 or any(
                         not isinstance(item, str) or item not in REVIEW_ROLES for item in participants):
                     return self.json_reply({"error": "请选择项目内的参与角色。"}, 400)
-                chat = {"id": uuid.uuid4().hex, "title": title.strip(), "creator": role,
-                        "participants": list(dict.fromkeys([role, *participants])), "messages": []}
+                mode=payload.get('mode','ask')
+                if mode not in ('ask','message'):return self.json_reply({'error':'请选择问项目助手或参与者留言。'},400)
+                chat = {"id": uuid.uuid4().hex, "title": title.strip(), "creator": role,"mode":mode,
+                        "created_at":now_text(),"participants": list(dict.fromkeys([role, *participants])), "messages": []}
                 project.setdefault("qa_chats", []).append(chat)
                 save_discussion(project)
                 return self.json_reply({"chat": chat}, 201)
+            if action in {'complete','reopen'}:
+                target=next((c for c in project.get('qa_chats',[]) if c['id']==payload.get('chat_id') and role in c['participants']),None)
+                if not target:return self.json_reply({'error':'对话不存在或当前身份不可查看。'},404)
+                if target.get('creator')!=role:return self.json_reply({'error':'只有发起者可以结束或重新打开这段对话。'},403)
+                if action=='complete':target['completed_at']=now_text()
+                else:target.pop('completed_at',None)
+                save_discussion(project)
+                return self.json_reply({'chat':target})
             if private:
                 chat=dict(participants=[role],messages=project.get('assistant_threads',{}).get(role,[]))
                 action="ask"
@@ -1268,6 +1287,8 @@ class Handler(BaseHTTPRequestHandler):
                 chat = next((item for item in project.get("qa_chats", []) if item["id"] == payload.get("chat_id")), None)
             if not chat or role not in chat["participants"]:
                 return self.json_reply({"error": "当前身份无法参与这段对话。"}, 403)
+            if chat.get('completed_at'):
+                return self.json_reply({'error':'这段对话已完成。请由发起者重新打开后继续。'},409)
             question = payload.get("question", "")
             if action not in {"message", "ask"} or not isinstance(question, str) or not 1 <= len(question.strip()) <= 1000:
                 return self.json_reply({"error": "请输入 1 至 1,000 字的消息。"}, 400)
@@ -1302,10 +1323,10 @@ class Handler(BaseHTTPRequestHandler):
             if private:
                 entry={**message,"answer":answer}
                 if PROJECTS.get(project_id) is not project:return self.json_reply({"error":"项目已变更。"},409)
-                if project_id!=DEMO_ARCHIVE_ID:
-                    project.setdefault("assistant_threads",{}).setdefault(role,[]).append(entry)
-                    save_projects()
+                project.setdefault("assistant_threads",{}).setdefault(role,[]).append(entry)
+                save_discussion(project)
                 return self.json_reply({"message":entry},201)
+            if chat.get('completed_at'):return self.json_reply({'error':'对话已由发起者结束，本次答复未加入记录。'},409)
             chat["messages"].append({**message, "answer": answer})
             save_discussion(project)
             return self.json_reply({"chat": chat}, 201)
@@ -1383,7 +1404,8 @@ class Handler(BaseHTTPRequestHandler):
                     term=str(payload.get("query","")).strip()
                     return self.json_reply(dict(query=term,results=[n for n in view['nodes'] if term in str(n)]))
             allowed_in_archive = {"/api/projects", "/api/demo-project", "/api/role", "/api/search", "/api/work-evidence"}
-            if project_id == DEMO_ARCHIVE_ID and path not in allowed_in_archive:
+            annotation_action=path=='/api/comments' or (path.startswith('/api/comments/') and path.rsplit('/',1)[-1] in {'reply','follow-up','confirm','forward'})
+            if project_id == DEMO_ARCHIVE_ID and path not in allowed_in_archive and not annotation_action:
                 return self.json_reply({"error": "归档示例供查看。请打开新建示例体验修改。"}, 409)
             locked = (PROJECTS.get(project_id) or {}).get("final_report")
             if locked and (path in {"/api/current-sales", "/api/draft-review", "/api/manager-review",
@@ -1887,6 +1909,11 @@ class Handler(BaseHTTPRequestHandler):
                     "sales_context": payload.get("sales_context") if type(payload.get("sales_context")) is int and 0 <= payload["sales_context"] <= 999_999_999 else None,
                     "request_materials": payload.get("request_materials") is True,
                     "request_kind": payload.get("request_kind", ""),
+                    "workspace_view":str(payload.get("workspace_view", ""))[:40],
+                    "desk_board":payload.get("desk_board") is True,
+                    "desk_step":payload.get("desk_step") if type(payload.get("desk_step")) is int and 0<=payload['desk_step']<12 else None,
+                    "source_path":str(payload.get("source_path", ""))[:2048],
+                    "chat_id":str(payload.get("chat_id", ""))[:100],
                     "span": [*payload["span"]] if isinstance(payload.get("span"),list) and len(payload["span"])==4 and all(type(v) is int and 0<=v<=100000 for v in payload["span"]) else None,
                     "report_page": payload.get("report_page") if type(payload.get("report_page")) is int and 0 <= payload["report_page"] < 4 else None,
                     "created_at": now_text(), "resolved": False, "reply": "", "disposition": "pending", "replacement_text": "",
@@ -1905,7 +1932,8 @@ class Handler(BaseHTTPRequestHandler):
                     item["origin_label"]="委员会审阅稿" if role=="committee" else "经理审阅稿" if role=="manager" else "顾问工作稿"
                     write_json(OUTPUTS/"projects"/ACTIVE_PROJECT_ID/"comment_origins"/(item["id"]+".json"),origin)
                 COMMENTS.append(item)
-                active_project()["status"] = "收到审阅意见，待顾问处理"
+                if not active_project().get('final_report'):
+                    active_project()["status"] = "收到审阅意见，待顾问处理"
                 persist_active()
                 if request_recipient(item):
                     return self.json_reply({"comments": requests_for(COMMENTS, role), "comment": item}, 201)
@@ -1966,7 +1994,7 @@ class Handler(BaseHTTPRequestHandler):
                 if project_id == ACTIVE_PROJECT_ID:
                     persist_active()
                 else:
-                    save_projects()
+                    save_discussion(project)
                 return self.json_reply({"comment": item}, 201)
             if len(parts) == 4 and parts[:2] == ["api", "comments"] and parts[3] in {"follow-up", "confirm"}:
                 project_id = payload.get("project_id", "")
@@ -1992,7 +2020,7 @@ class Handler(BaseHTTPRequestHandler):
                 if project_id == ACTIVE_PROJECT_ID:
                     persist_active()
                 else:
-                    save_projects()
+                    save_discussion(project)
                 return self.json_reply({"comment": comment})
             if len(parts) == 4 and parts[:2] == ["api", "comments"] and parts[3] == "reply":
                 project_id = payload.get("project_id", ACTIVE_PROJECT_ID)
@@ -2048,7 +2076,8 @@ class Handler(BaseHTTPRequestHandler):
                 comment.update({"reply": reply, "disposition": disposition, "resolved": False, "replacement_text": replacement if disposition == "modified" else ""})
                 if attachments:
                     comment.setdefault("reply_files", []).extend(attachments)
-                active_project()["status"] = "待顾问确认最终版本" if not any(not item["resolved"] for item in COMMENTS) else "收到审阅意见，待顾问处理"
+                if not active_project().get('final_report'):
+                    active_project()["status"] = "待顾问确认最终版本" if not any(not item["resolved"] for item in COMMENTS) else "收到审阅意见，待顾问处理"
                 persist_active()
                 return self.json_reply({"comment": comment})
             if path.startswith("/api/strategies/") and path.endswith("/apply"):

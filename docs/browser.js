@@ -31,6 +31,7 @@
     const m=e.data;
     if(m.type==="status"){
       progress=m.text;
+      window.dispatchEvent(new Event("fieldnote-runtime-status"));
       if(loading?.isConnected)loading.textContent=m.text;
       document.querySelectorAll(".browser-save-button").forEach(b=>b.textContent=m.text);
       return;
@@ -38,6 +39,7 @@
     if(m.type==="fatal"){fatal(m.error);return;}
     if(m.type==="ready"){
       booted=true;readyResolve();
+      window.dispatchEvent(new Event("fieldnote-runtime-status"));
       document.querySelectorAll(".browser-save-button").forEach(b=>b.textContent="浏览器保存 · 备份");
       window.dispatchEvent(new Event("focus"));
       return;
@@ -109,10 +111,10 @@
     const target=inline?window.open("about:blank","_blank"):null;
     window.fetch(path).then(r=>downloadResponse(r,anchor.getAttribute("download"),target)).catch(err=>{target?.close();alert(err.message)});
   },true);
-  async function showSource(path,anchor){
+  async function showSource(path,anchor=null,asText=false){
     const previousFocus=document.activeElement;
     const dialog=document.createElement("dialog");
-    dialog.className="browser-source-reader";
+    dialog.className="browser-source-reader";dialog.dataset.sourcePath=path;
     const name=new URL(path,location.origin).searchParams.get("path").split("/").at(-1);
     dialog.innerHTML='<header><button type="button" data-source-back>← 返回上一步</button><strong></strong><button type="button" data-source-download>下载原件</button><button type="button" data-source-close aria-label="关闭原件">×</button></header><div class="source-reader-body"><p>正在读取原件…</p></div>';
     dialog.querySelector("header strong").textContent=name;
@@ -124,20 +126,29 @@
     dialog.onclose=()=>{if(objectURL)URL.revokeObjectURL(objectURL);dialog.remove();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});};
     dialog.querySelector("[data-source-download]").onclick=()=>window.fetch(path).then(r=>downloadResponse(r,name,null)).catch(e=>alert(e.message));
     const body=dialog.querySelector(".source-reader-body");
+    const loadText=async()=>{
+      const url=new URL(path,location.origin);url.searchParams.set("text","1");
+      const response=await window.fetch(url.pathname+url.search),data=await response.json();
+      if(!response.ok)throw Error(data.error||"原件无法打开。");
+      if(!dialog.isConnected)return;
+      const pre=document.createElement("pre");pre.textContent=data.text||"当前文件没有可提取的正文，可下载原件查看。";body.replaceChildren(pre);
+    };
+    let textButton;
+    if(/\.pdf$/i.test(name)){
+      textButton=document.createElement("button");textButton.type="button";textButton.textContent="文字批注";
+      dialog.querySelector("[data-source-download]").before(textButton);
+      textButton.onclick=()=>loadText().then(()=>{textButton.textContent="已切换文字批注";textButton.disabled=true;}).catch(e=>{body.textContent=e.message;});
+    }
     try{
-      if(/\.pdf$/i.test(name)){
+      if(/\.pdf$/i.test(name)&&!asText){
         const response=await window.fetch(path);
         if(!response.ok)throw Error((await response.json()).error||"原件无法打开。");
         objectURL=URL.createObjectURL(await response.blob());
         if(!dialog.isConnected){URL.revokeObjectURL(objectURL);return;}
         const frame=document.createElement("iframe");frame.title=name;frame.src=objectURL;body.replaceChildren(frame);
       }else{
-        const url=new URL(path,location.origin);url.searchParams.set("text","1");
-        const response=await window.fetch(url.pathname+url.search);
-        const data=await response.json();
-        if(!response.ok)throw Error(data.error||"原件无法打开。");
-        if(!dialog.isConnected)return;
-        const pre=document.createElement("pre");pre.textContent=data.text||"当前文件没有可提取的正文，可下载原件查看。";body.replaceChildren(pre);
+        await loadText();
+        if(textButton){textButton.textContent="已切换文字批注";textButton.disabled=true;}
       }
     }catch(error){if(dialog.isConnected)body.textContent=error.message;}
   }
@@ -193,7 +204,21 @@
     };
   }
   // Export only the stable browser API for functional checks.
-  window.FIELDNOTE_BROWSER=Object.freeze({ready,backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
+  async function connectAPI(base){
+    let address;
+    try{address=new URL(base);}catch{throw Error("请填写完整的 API 服务地址。");}
+    if(address.hostname!=="aiapi.usst.edu.cn")return {local:false};
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await nativeFetch("http://127.0.0.1:8792/healthz",{signal:controller.signal,cache:"no-store"});
+      const info=await response.json();
+      if(!response.ok||info.service!=="fieldnote-school-api")throw Error();
+      return {local:true};
+    }catch{
+      throw Error("学校 API 未开放网页跨域访问。请先启动这台电脑的「学校 API 本地连接」，并允许浏览器访问本地网络，然后重新测试。");
+    }finally{clearTimeout(timer);}
+  }
+  window.FIELDNOTE_BROWSER=Object.freeze({ready,connectAPI,showSource,get booted(){return booted},get progress(){return progress},backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
   bootstrap.then(async()=>{
     const response=await nativeFetch(new URL("app.bundle.bin?v="+version,home),{priority:"high"});
     if(!response.ok)throw Error("页面程序下载失败");

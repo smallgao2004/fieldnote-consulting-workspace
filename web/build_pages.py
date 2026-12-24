@@ -74,5 +74,10 @@ html=index.read_text(encoding='utf8').replace('src="browser.js"','src="browser.j
 for css in ['styles.css','clarity.css','desk.css','brain.css','tour.css','browser.css']:
     html=html.replace('href="'+css+'"','href="'+css+'?v='+version+'"')
 index.write_text(html,encoding='utf8')
+connector=HERE/'local-api-bridge'
+if connector.exists():
+    with zipfile.ZipFile(OUT/'local-api-bridge.zip','w',zipfile.ZIP_DEFLATED) as z:
+        for p in connector.iterdir():
+            if p.is_file() and p.suffix in ('.py','.cmd','.md'):z.write(p,p.name)
 (OUT/'.nojekyll').write_text('')
 print('Built',OUT)

@@ -23,6 +23,7 @@
   let openRequestId=null;
   let committeeTab="images";
   let committeeDetailsOpen=false;
+  let committeeFullscreen=false;
   let imageIndex=0;
   let salesUpdate=Promise.resolve();
   let salesNeedsRefresh=false;
@@ -225,8 +226,7 @@
   }
   function reviewReady(){return s.role==="consultant"||!!(s.final_report||(s.role==="committee"?s.approved_report:s.manager_review));}
   function unreadTotal(){
-    const chats=qaInboxContext===s.project?.id+":"+s.role?qaChats.reduce((n,c)=>n+c.messages.filter((_,i)=>questionUnread(c,i)).length,0):0;
-    return chats+visibleRequests().filter(isUnread).length;
+    return qaInboxContext===s.project?.id+":"+s.role?qaChats.reduce((n,c)=>n+c.messages.filter((_,i)=>questionUnread(c,i)).length,0):0;
   }
   function unreadAll(){return unreadBadge(unreadTotal());}
   const chatBadge=()=>'<span data-team-count>'+unreadAll()+'</span>';
@@ -237,7 +237,7 @@
   const workOrder=["sources","strategy","data","code","reasoning","graph","dependencies","tools","history","files"];
   const manualRail=new Map();
   function groupOpen(key,initial){
-    if(key==="materials")return manualRail.get(s.project?.id+":"+key)===true;
+    if(["materials","journey"].includes(key))return manualRail.get(s.project?.id+":"+key)===true;
     return localStorage.getItem("fn-group-"+key)==="open"||initial&&localStorage.getItem("fn-group-"+key)!=="closed";
   }
   function group(key,title,body,initial=true){
@@ -270,7 +270,8 @@
     }
     const build=item("desk","顾问工作台")+item("report","展示区")+item("overview")+
       group("more","更多工具",workOrder.map(k=>item(k)).join(""),false);
-    return '<nav class="project-destinations consultant-groups">'+group("build","项目构建",build)+'</nav>'+
+    const process='<details class="nav-group journey-group" data-fold="journey" '+(groupOpen("journey",false)?"open":"")+'><summary><button type="button" data-workspace-view="journey">项目全过程</button><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>'+route("journey","全过程记录","rail-process-link")+route("history","版本记录","rail-process-link")+route("files","文件与交付","rail-process-link")+'</details>';
+    return '<nav class="project-destinations consultant-groups">'+group("build","项目构建",build)+process+'</nav>'+
       (active?group("materials","项目资料 · "+listFiles().length,fileTree(),false):"");
   }
   function listFiles(){return s.project.source_files||[];}
@@ -331,6 +332,7 @@
     return ["data","核对关键数据，再生成报告"];
   }
   function nextPanel(full){
+    if(s.final_report?.completed_at)return "";
     const [key,name]=nextAction();
     return '<section class="desk-next"><button type="button" data-workspace-view="'+key+'"><small>下一步</small><strong>'+esc(name)+'　→</strong></button>'+
       (full?'<div>'+["report","data","code","graph","chat","files"].map(k=>route(k,k==="report"?"报告与批注":"")).join("")+'</div>':"")+'</section>';
@@ -422,7 +424,7 @@
     const next=steps.findIndex(x=>!x.result);
     const btn=(k,t)=>'<button data-desk="'+k+'">'+t+'</button>';
     const step=steps[desk.inspect];
-    const detail=step?'<aside class="step-detail"><header><strong>步骤 '+(desk.inspect+1)+'</strong>'+btn("dismiss","关闭")+'</header><h3>'+esc(step.task)+'</h3>'+
+    const detail=step?'<aside class="step-detail"><header><strong>步骤 '+(desk.inspect+1)+'</strong>'+btn("dismiss","← 返回上一步")+'</header><h3>'+esc(step.task)+'</h3>'+
       ["action","method","result"].map((k,j)=>'<b>'+["做了什么","如何得到","阶段结果"][j]+'</b><p>'+esc(step[k]||"待执行")+'</p>').join("")+
       listFiles().map((f,i)=>(step.task+(step.method||"")).includes(f.name)?'<button data-file="'+i+'">'+esc(f.name)+' ↗</button>':"").join("")+
       '<small>'+esc(step.model||"")+' '+esc(step.at||"")+(step.replay?" · 同资料实测，供参考":!step.derived&&step.result&&step.revision!==s.pipeline.revision?" · 数据版本已变化，请核对":"")+'</small>'+
@@ -624,7 +626,7 @@
   document.addEventListener("toggle",e=>{
     const el=e.target;
     if(!el.isConnected)return;
-    if(el.matches('[data-fold="materials"]'))manualRail.set(s.project?.id+":materials",el.open);
+    if(el.matches('[data-fold="materials"],[data-fold="journey"]'))manualRail.set(s.project?.id+":"+el.dataset.fold,el.open);
     else if(el.matches("[data-fold]"))localStorage.setItem("fn-group-"+el.dataset.fold,el.open?"open":"closed");
     if(el.matches("details[data-tree]"))desk?.folders.set(el.dataset.tree,el.open);
     if(el.matches(".overview-archive"))archiveExpanded=el.open;
@@ -639,6 +641,7 @@
     if(e.target.matches(".idea:not(.task-card) textarea"))s.workbench.board.nodes.find(n=>n.id===e.target.closest(".idea").dataset.idea).text=e.target.value;
   });
   document.addEventListener("keydown",e=>{
+    if(e.key==='Escape'&&committeeFullscreen){committeeFullscreen=false;root.querySelector('.committee-details')?.classList.remove('is-fullscreen');const b=root.querySelector('[data-committee-fullscreen]');if(b)b.textContent='全屏展示';return;}
     if(e.key==="Escape"&&desk?.full&&root.querySelector(".board-paper")){desk.full=false;desk.zoom=null;paintDesk();return;}
     if(e.target.matches(".project-progress [role=button]")&&["Enter"," "].includes(e.key)){e.preventDefault();e.target.click();}
     if(e.target.matches("#desk-form textarea")&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();e.target.form.requestSubmit();}
@@ -730,10 +733,100 @@
       '<section class="annotation-list">'+(active.map(commentCard).join("")||'<div class="empty-note">没有待处理批注。</div>')+'</section>'+
       (closed.length?'<details class="annotation-history"><summary>已完成批注 · '+closed.length+'</summary>'+closed.map(commentCard).join("")+'</details>':"");
   }
+  // Navigation snapshots contain view state only; going back never undoes project edits.
+  let navigationEntries=[],navigationIndex=-1,navigationRestoring=false,navigationBusy=false;
+  const navigationSession=Math.random().toString(36).slice(2);
+  let navigationSequence=0;
+  function navigationView(){
+    if(!s.project)return null;
+    return {project:s.project.id,role:s.role,page:s.page,section:s.section,resultTab,workTool,
+      managerTab,committeeTab,committeeDetailsOpen,imageIndex,activeNode:s.activeNode,
+      historyVersion:s.historyVersion,annotationOrigin,annotationOriginLabel,openCommentId,openRequestId,
+      qaOpen,qaChatId,composeOpen,committeeFullscreen,
+      desk:{board:desk.board,full:desk.full,inspect:desk.inspect,preview:desk.preview,zoom:desk.zoom,
+        previewHistory:structuredClone(desk.previewHistory||[]),notes:desk.notes},
+      scroll:[scrollX,scrollY],bodyTop:root.querySelector('.desk-body')?.scrollTop||0,
+      boardScroll:[root.querySelector('.board-scroll')?.scrollLeft||0,root.querySelector('.board-scroll')?.scrollTop||0]};
+  }
+  function navigationKey(view){
+    if(!view)return '';
+    return JSON.stringify([view.project,view.role,view.qaOpen?'chat':view.page,
+      view.qaOpen?'':view.page==='base'?view.resultTab:view.section,
+      view.historyVersion?.id||'',!!view.annotationOrigin,view.openCommentId||'',
+      view.page==='base'&&view.resultTab==='project-work'?view.workTool:'',
+      view.role==='committee'&&view.page==='work'?view.committeeTab:'',view.role==='committee'&&view.page==='work'?view.committeeDetailsOpen:false]);
+  }
+  function saveNavigationPosition(){
+    const current=navigationView(),entry=navigationEntries[navigationIndex];
+    if(entry&&navigationKey(entry.view)===navigationKey(current))entry.view=current;
+  }
+  document.addEventListener('click',saveNavigationPosition,true);
+  function trackWorkspaceNavigation(){
+    const view=navigationView();
+    if(!view){navigationEntries=[];navigationIndex=-1;return;}
+    const current=navigationEntries[navigationIndex];
+    if(!current||current.view.project!==view.project||current.view.role!==view.role){
+      navigationEntries=[{id:++navigationSequence,view}];navigationIndex=0;
+      history.replaceState({fieldnoteNavigation:navigationSession,id:navigationEntries[0].id},'');
+    }else if(!navigationRestoring&&navigationKey(view)!==navigationKey(current.view)){
+      navigationEntries.splice(navigationIndex+1);
+      navigationEntries.push({id:++navigationSequence,view});navigationIndex++;
+      history.pushState({fieldnoteNavigation:navigationSession,id:navigationEntries[navigationIndex].id},'');
+    }
+  }
+  async function restoreWorkspaceNavigation(index){
+    if(navigationBusy)return;
+    const entry=navigationEntries[index];if(!entry)return;
+    const view=entry.view;
+    if(view.project!==s.project?.id||view.role!==s.role)return;
+    navigationBusy=true;
+    try{
+      await saved;
+      if(s.historyVersion?.id!==view.historyVersion?.id){
+        const path=view.historyVersion?'/api/version?id='+encodeURIComponent(view.historyVersion.id):
+          '/api/project?'+new URLSearchParams({id:view.project,role:view.role});
+        const fresh=await api(path);
+        if(view.project!==s.project?.id||view.role!==s.role)return;
+        Object.assign(s,fresh);
+      }
+      closeQuestions();
+      Object.assign(s,{page:view.page,section:view.section,role:view.role,activeNode:view.activeNode,historyVersion:view.historyVersion});
+      resultTab=view.resultTab;workTool=view.workTool;managerTab=view.managerTab;committeeTab=view.committeeTab;
+      committeeDetailsOpen=view.committeeDetailsOpen;committeeFullscreen=view.committeeFullscreen||false;imageIndex=view.imageIndex;
+      annotationOrigin=view.annotationOrigin;annotationOriginLabel=view.annotationOriginLabel;
+      openCommentId=view.openCommentId;openRequestId=view.openRequestId;
+      qaOpen=view.qaOpen;qaChatId=view.qaChatId;composeOpen=view.composeOpen;
+      Object.assign(desk,view.desk,{fromStart:true,scroll:view.boardScroll});
+      navigationIndex=index;navigationRestoring=true;
+      render();
+      requestAnimationFrame(()=>{
+        scrollTo(...view.scroll);
+        const body=root.querySelector('.desk-body'),board=root.querySelector('.board-scroll');
+        if(body)body.scrollTop=view.bodyTop;
+        if(board)board.scrollTo(...view.boardScroll);
+      });
+      if(qaOpen)void refreshQuestions().catch(error=>toast(error.message,true));
+    }finally{navigationRestoring=false;navigationBusy=false;}
+  }
+  async function workspaceBack(){
+    if(navigationBusy)return;
+    if(desk.preview!==null&&desk.preview!==undefined&&s.page==='desk'&&!qaOpen){backDeskPreview();return;}
+    if(s.page==='desk'&&desk.full&&!qaOpen){desk.full=false;paintDesk();return;}
+    if(navigationIndex>0){saveNavigationPosition();history.back();return;}
+    if(activeTour()&&guide.step>0){await tourAction('previous');return;}
+    leaveProject('home');
+  }
+  window.addEventListener('popstate',event=>{
+    const target=event.state?.fieldnoteNavigation===navigationSession?
+      navigationEntries.findIndex(entry=>entry.id===event.state.id):-1;
+    if(target>=0){void restoreWorkspaceNavigation(target).catch(error=>toast(error.message,true));return;}
+    void loadProjects().catch(error=>toast(error.message,true));
+  });
+
   function projectHeader(actions="",tabs=""){
     const options=Object.entries(roles).map(([key,role])=>'<option value="'+key+'" '+(key===s.role?"selected":"")+'>'+role[0]+'</option>').join("");
     const delivery="";
-    return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="project-top">‹ 项目首页</button><strong title="'+esc(visibleProjectTitle())+'">'+esc(visibleProjectTitle())+'</strong></div><div class="project-primary-tools">'+
+    return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="workspace-back">← 返回上一步</button><strong title="'+esc(visibleProjectTitle())+'">'+esc(visibleProjectTitle())+'</strong></div><div class="project-primary-tools">'+
       deliveryAction()+'<button type="button" data-workspace-view="annotations">批注'+unreadBadge(s.comments.filter(c=>!c.confirmed_at&&!c.resolved).length)+'</button><button type="button" data-action="configure-qa">项目 API</button><button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
       '<label class="project-identity" for="review-role">身份<select id="review-role">'+options+'</select></label></div></div>'+
       '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div>'+coach()+'</header>';
@@ -1126,7 +1219,7 @@
 
   function projectsPage() {
     root.innerHTML=workspaceRail("new")+
-      '<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 新建项目</span></header>'+
+      '<main class="create-workspace"><header class="workspace-header"><button type="button" class="text-button" data-action="workspace-back">← 返回上一步</button><span>工作区 <b>/</b> 新建项目</span></header>'+
       '<div class="create-wrap"><section class="create-intro"><h1>新建咨询项目</h1><p>放入客户资料，或先写下问题。AI 梳理后，由你确认关键数据与分析方法。</p></section>'+
       '<form id="create-project" class="create-form"><section class="create-fields" aria-label="项目设定">'+
       '<label>项目名称 <small>选填，可自动命名</small><input name="title" maxlength="100" placeholder="例如：2028 年燃油 SUV 改款立项评估"></label>'+
@@ -1226,6 +1319,7 @@
   }
 
   function renderBaseContent(){
+    trackWorkspaceNavigation();
     salesNeedsRefresh=false;
     const content=root.querySelector("#result-content");
     if(!content)return;
@@ -1257,7 +1351,7 @@
     if(resultTab==="images"&&(report.assessment||general))showReportImages(report);
     if(activeTour()&&guide.step>=10&&resultTab==="images")content.querySelector(".show-tabs")?.insertAdjacentHTML("afterend",pipelineCheckMarkup());
     prefill();
-    if(s.project.demo_archive&&!qaOpen)content.querySelectorAll("form:not(#search-form),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
+    if(s.project.demo_archive&&!qaOpen)content.querySelectorAll("form:not(#search-form):not(.response-form):not([data-request-follow-up]),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
     const downloads=root.querySelector(".result-exports");
     downloads.hidden=resultTab!=="images"||!reviewReady();
     downloads.innerHTML=downloads.hidden?"":(deliveryAction()?'<div class="delivery-inline">'+deliveryAction()+'</div>':"")+reportDownloads();
@@ -1310,7 +1404,13 @@
   }
 
   function questionUnread(chat, index=null) {
-    const seen=Number(localStorage.getItem("fieldnote-qa-read:"+qaDraftKey(chat))??-1);
+    const key="fieldnote-qa-read:"+qaDraftKey(chat);
+    if(s.project?.demo_archive&&!localStorage.getItem(key)){
+      const ended=s.final_report?.completed_at||"";
+      const historical=chat.messages.reduce((n,m,i)=>m.created_at&&ended&&m.created_at<=ended?i:n,-1);
+      if(historical>=0)localStorage.setItem(key,String(historical));
+    }
+    const seen=Number(localStorage.getItem(key)??-1);
     return index===null?chat.messages.some((message,i)=>message.role!==s.role&&i>seen):
       index>seen&&chat.messages[index].role!==s.role;
   }
@@ -1321,27 +1421,48 @@
 
   function renderQuestionPage() {
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(
-      '<button class="text-button" type="button" data-action="close-qa">返回项目</button>')+'<div class="result-wrap"><section class="project-qa" id="qa-workspace"></section></div></main>';
+      '')+'<div class="result-wrap"><section class="project-qa" id="qa-workspace"></section></div></main>';
     renderQuestionContent();
   }
 
+  let qaHighlightedKey='',qaHighlightIndices=new Set();
+  const discussionModeKey=chat=>'fieldnote-discussion-mode:'+qaDraftKey(chat);
+  function discussionMode(chat){return localStorage.getItem(discussionModeKey(chat))||chat.mode||'ask';}
+  function discussionGroupOpen(status){return localStorage.getItem('fieldnote-discussion-group:'+s.project.id+':'+s.role+':'+status)!=='closed'&&(status==='active'||localStorage.getItem('fieldnote-discussion-group:'+s.project.id+':'+s.role+':'+status)==='open');}
   function renderQuestionContent(){
-    const content=root.querySelector("#qa-workspace");if(!content)return;
-    if(!qaChatId&&!composeOpen&&qaChats.length)qaChatId=qaChats[0].id;
+    const content=root.querySelector('#qa-workspace');if(!content)return;
+    if(!qaChatId&&!composeOpen&&qaChats.length)qaChatId=(qaChats.find(c=>!c.completed_at)||qaChats[0]).id;
     const chat=currentChat(),busy=chat&&qaPending.has(chat.id);
-    const people=items=>items.map(k=>roles[k][0]).join("、");
-    const list=qaChats.map(c=>'<button type="button" class="discussion-item '+(c.id===qaChatId&&!composeOpen?"current":"")+'" data-qa-chat="'+esc(c.id)+'"><strong>'+esc(c.title)+(questionUnread(c)?'<i aria-label="未读"></i>':"")+'</strong><small>'+esc(c.participants.length===1?"当前身份可见":people(c.participants))+'</small></button>').join("");
-    const create='<form id="qa-create" class="discussion-create"><h2>新建项目对话</h2><label>对话名称<input name="title" maxlength="80" placeholder="想讨论什么？" required></label><fieldset><legend>参与者</legend>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+'</fieldset><p class="audience-hint">只选择自己时，仅当前身份可见。共同讨论的参与者可以看到提问和助手答复。</p><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
-    const messages=chat?.messages.map((m,i)=>'<article class="discussion-turn '+(m.role===s.role?"mine":"")+'"><div class="discussion-message"><header><small>'+esc(roles[m.role][0])+'</small><button type="button" class="text-button" data-qa-forward="'+i+'" aria-label="转发这条消息">转发</button></header><p>'+esc(m.text)+'</p>'+(m.forwarded_from?'<small>转发自 '+esc(m.forwarded_from.title)+'</small>':"")+'</div>'+(m.answer?'<div class="discussion-answer"><strong>项目助手</strong>'+answerParagraphs(m.answer).map(t=>'<p>'+esc(t)+'</p>').join("")+(m.answer.references?.length?'<details class="qa-references"><summary>查看依据 · '+m.answer.references.length+'</summary>'+m.answer.references.map(questionReference).join("")+'</details>':"")+'</div>':"")+'</article>').join("")||"";
-    const thread=chat?'<header class="discussion-heading"><div><h2>'+esc(chat.title)+'</h2><small>'+esc(people(chat.participants))+' · '+(chat.participants.length===1?"当前身份可见":"共同查看")+'</small></div>'+(questionUnread(chat)?'<button type="button" class="text-button" data-read-thread="'+esc(chat.id)+'">标为已读</button>':"")+'</header><div class="discussion-log">'+(messages||'<div class="discussion-empty"><strong>开始讨论这个项目</strong><p>项目助手会结合当前参与者可见的资料回答。</p></div>')+'</div><form id="project-qa-form" class="discussion-composer"><textarea id="qa-question" name="question" rows="3" maxlength="1000" placeholder="输入项目问题或给参与者留言…" required>'+esc(qaDrafts.get(qaDraftKey(chat))||"")+'</textarea><footer><label><select name="mode" aria-label="发送方式"><option value="ask">请项目助手回答</option><option value="message">仅向参与者留言</option></select></label><span id="qa-status" role="status">'+(busy?"正在核对项目依据…":"")+'</span><button class="button-primary" '+(busy?"disabled":"")+'>发送 ↑</button></footer></form>':'<div class="discussion-empty"><h2>项目沟通</h2><p>新建一段对话，选择自己或一起讨论的同事。</p><button class="button-primary" data-action="new-qa-chat">新建对话</button></div>';
-    content.innerHTML='<header class="qa-page-head"><h1>项目沟通</h1><button class="text-button" data-action="read-all" '+(unreadAll()?"":"hidden")+'>全部标为已读</button></header><p class="qa-error" role="status">'+esc(qaError)+'</p><div class="discussion-layout"><aside class="discussion-sidebar"><button class="button-secondary discussion-new" data-action="new-qa-chat">＋ 新建对话</button>'+list+'</aside><section class="discussion-main">'+(composeOpen?create:thread)+'</section></div>';
+    if(chat&&!composeOpen){
+      const key=qaDraftKey(chat);
+      if(qaHighlightedKey!==key){qaHighlightedKey=key;qaHighlightIndices=new Set();}
+      chat.messages.forEach((m,i)=>{if(questionUnread(chat,i))qaHighlightIndices.add(i);});
+      markThread(chat);
+    }
+    const people=items=>items.map(k=>roles[k][0]).join('、');
+    const listItem=c=>'<button type="button" class="discussion-item '+(c.id===qaChatId&&!composeOpen?'current':'')+'" data-qa-chat="'+esc(c.id)+'"><strong>'+esc(c.title)+(questionUnread(c)?'<i aria-label="新消息"></i>':'')+'</strong><small>'+esc(c.mode==='message'?'参与者留言':'问项目助手')+' · '+esc(people(c.participants))+'</small></button>';
+    const list=[['active','进行中'],['completed','已完成']].map(([key,label])=>{
+      const items=qaChats.filter(c=>!!c.completed_at===(key==='completed'));
+      return '<details class="discussion-group" data-discussion-group="'+key+'" '+(discussionGroupOpen(key)?'open':'')+'><summary>'+label+' <small>'+items.length+'</small></summary>'+items.map(listItem).join('')+(items.length?'':'<p class="discussion-none">暂无对话</p>')+'</details>';
+    }).join('');
+    const create='<form id="qa-create" class="discussion-create"><h2>新建项目对话</h2><label>对话名称<input name="title" maxlength="80" placeholder="想讨论什么？" required></label><fieldset class="discussion-mode-choice"><legend>对话方式</legend><label><input type="radio" name="mode" value="ask" checked>问项目助手</label><label><input type="radio" name="mode" value="message">参与者留言</label></fieldset><fieldset><legend>参与者</legend>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?'checked disabled':'')+'>'+esc(info[0])+(role===s.role?'（你）':'')+'</label>').join('')+'</fieldset><p class="audience-hint">只选择自己时，仅当前身份可见。对话方式会保留，进入后也可以手动切换。</p><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
+    const firstNew=qaHighlightIndices.size?Math.min(...qaHighlightIndices):-1;
+    const messages=chat?.messages.map((m,i)=>(i===firstNew?'<div class="discussion-new-divider">以下为新消息</div>':'')+'<article class="discussion-turn '+(m.role===s.role?'mine':'')+(qaHighlightIndices.has(i)?' is-new':'')+'"><div class="discussion-message"><header><small>'+esc(roles[m.role][0])+(qaHighlightIndices.has(i)?' · 新消息':'')+'</small><button type="button" class="text-button" data-qa-forward="'+i+'" aria-label="转发这条消息">转发</button></header><p>'+esc(m.text)+'</p>'+(m.forwarded_from?'<small>转发自 '+esc(m.forwarded_from.title)+'</small>':'')+'</div>'+(m.answer?'<div class="discussion-answer"><strong>项目助手</strong>'+answerParagraphs(m.answer).map(t=>'<p>'+esc(t)+'</p>').join('')+(m.answer.references?.length?'<details class="qa-references"><summary>查看依据 · '+m.answer.references.length+'</summary>'+m.answer.references.map(questionReference).join('')+'</details>':'')+'</div>':'')+'</article>').join('')||'';
+    const mode=chat?discussionMode(chat):'ask';
+    const stateAction=chat?.creator===s.role?'<button type="button" class="button-secondary" data-chat-lifecycle="'+(chat.completed_at?'reopen':'complete')+'">'+(chat.completed_at?'重新打开':chat.mode==='message'?'结束沟通':'归档对话')+'</button>':'';
+    const composer=chat?.completed_at?'<footer class="discussion-closed">这段对话已完成，记录保留。'+(chat.creator===s.role?'需要继续时可重新打开。':'由发起者重新打开后可继续。')+'</footer>':'<form id="project-qa-form" class="discussion-composer"><textarea id="qa-question" name="question" rows="3" maxlength="1000" placeholder="'+(mode==='message'?'给参与者留言…':'关于这个项目，想问助手什么？')+'" required>'+esc(chat&&qaDrafts.get(qaDraftKey(chat))||'')+'</textarea><footer><label><select name="mode" aria-label="发送方式"><option value="ask" '+(mode==='ask'?'selected':'')+'>问项目助手</option><option value="message" '+(mode==='message'?'selected':'')+'>参与者留言</option></select></label><span id="qa-status" role="status">'+(busy?'正在核对项目依据…':'')+'</span><button class="button-primary" '+(busy?'disabled':'')+'>发送 ↑</button></footer></form>';
+    const thread=chat?'<header class="discussion-heading"><div><h2>'+esc(chat.title)+'</h2><small>'+esc(people(chat.participants))+' · '+(chat.completed_at?'已完成':chat.participants.length===1?'当前身份可见':'共同查看')+'</small></div>'+stateAction+'</header><div class="discussion-log">'+(messages||'<div class="discussion-empty"><strong>'+(mode==='message'?'给参与者留言':'向项目助手提问')+'</strong><p>'+(mode==='message'?'留言只发送给选定的参与者，助手不会自动回复。':'助手会结合这个项目的资料和处理记录回答。')+'</p></div>')+'</div>'+composer:'<div class="discussion-empty"><h2>项目沟通</h2><p>新建一段对话，选择沟通方式和参与者。</p><button class="button-primary" data-action="new-qa-chat">新建对话</button></div>';
+    content.innerHTML='<header class="qa-page-head"><h1>项目沟通</h1><button class="text-button" data-action="read-all" '+(unreadAll()?'':'hidden')+'>全部标为已读</button></header><p class="qa-error" role="status">'+esc(qaError)+'</p><div class="discussion-layout"><aside class="discussion-sidebar"><button class="button-secondary discussion-new" data-action="new-qa-chat">＋ 新建对话</button>'+list+'</aside><section class="discussion-main">'+(composeOpen?create:thread)+'</section></div>';
+    renderInboxBadge();
+    const highlight=content.querySelector('.discussion-new-divider');
+    if(highlight)highlight.scrollIntoView({block:'nearest'});
   }
 
   function apiFields(model={}){
-    return '<div class="api-fields"><p>填写后，全项目成员的工作台、项目助手和讨论共用此 API。独立复核继续使用不同的模型。</p>'+
+    return '<div class="api-fields"><p>全项目成员共用。主模型用于工作台和项目助手；生成正式报告前，需另外配置不同的模型独立复核。</p>'+
       '<label>服务地址<input type="url" name="base_url" value="'+esc(model.base_url||"")+'" placeholder="https://api.openai.com/v1"></label>'+
       '<label>主模型 ID<input name="model" value="'+esc(model.custom?model.model:"")+'" placeholder="服务商提供的模型名称"></label>'+
-      '<label>独立复核模型 ID<input name="reviewer" value="'+esc(model.reviewer||"")+'" placeholder="必填，使用不同的模型独立复核"></label>'+
+      '<label>独立复核模型 ID<input name="reviewer" value="'+esc(model.reviewer||"")+'" placeholder="选填；正式报告生成前需配置"></label>'+
       '<label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="已保存的密钥可留空沿用"></label></div>';
   }
   async function createGuidedProject(form){
@@ -1378,8 +1499,9 @@
       if(s.project?.id!==pid)return;
       document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog"><header><h2>项目 API</h2><button class="close-button" data-action="close-dialog">×</button></header><p>主模型 '+esc(info.model||"尚未设置")+'</p><p>独立复核 '+esc(info.active_reviewer||"尚未设置")+'</p><p>全项目共用，由咨询顾问管理。请切换为咨询顾问后修改。</p></section></div>');return;
     }
-    document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog api-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="qa-settings-title"><header><h2 id="qa-settings-title">项目 API</h2><button type="button" class="close-button" data-action="close-dialog" aria-label="关闭">×</button></header><form class="qa-form" id="qa-settings" autocomplete="off"><small data-api-info>全项目成员共用，连接成功后生效。</small>'+apiFields()+'<p class="qa-error" role="status"></p><div><button class="button-primary">测试连接并启用</button><button type="submit" class="button-secondary" value="reset" formnovalidate hidden>恢复系统默认</button></div></form></section></div>');
+    document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog api-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="qa-settings-title"><header><h2 id="qa-settings-title">项目 API</h2><button type="button" class="text-button" data-action="close-dialog">← 返回上一步</button></header><form class="qa-form" id="qa-settings" autocomplete="off"><small data-api-info>全项目成员共用，测试通过后保存并启用。</small>'+apiFields()+'<p class="qa-error" role="status"></p><div><button class="button-primary">测试连接并启用</button><button type="submit" class="button-secondary" value="reset" formnovalidate hidden>恢复系统默认</button></div></form></section></div>');
     const form=document.querySelector("#qa-settings");
+    form.insertAdjacentHTML("afterbegin",'<p class="api-transport" data-api-transport role="status"></p>');
     form.querySelectorAll("input").forEach(input=>input.addEventListener("input",()=>form.dataset.changed="true",{once:true}));
     try{
       const info=await api("/api/project-qa/status?project="+encodeURIComponent(pid));
@@ -1392,6 +1514,9 @@
     }catch(error){if(form.isConnected)form.querySelector(".qa-error").textContent=error.message;}
   }
 
+  function configIsSchool(form){
+    try{return new URL(form.elements.base_url.value).hostname==='aiapi.usst.edu.cn';}catch{return false;}
+  }
   async function submitModelSettings(event) {
     event.preventDefault();
     const form=event.target;
@@ -1399,18 +1524,34 @@
     const notice=form.querySelector(".qa-error");
     button.disabled=true;
     const reset=button.value==="reset";button.textContent="正在处理…";
-    notice.textContent="";
+    notice.textContent="";notice.classList.add("is-progress");
     try {
-      qaModel=await api("/api/project-qa/settings","POST",reset?{reset:true}:Object.fromEntries(new FormData(form)));
+      const config=Object.fromEntries(new FormData(form));
+      if(!reset&&window.FIELDNOTE_BROWSER){
+        notice.textContent='正在检查连接方式…';
+        const connection=await FIELDNOTE_BROWSER.connectAPI(config.base_url);
+        const transport=form.querySelector('[data-api-transport]');
+        if(transport)transport.textContent=connection.local?'通过这台电脑的本地连接服务访问学校 API':'浏览器直接连接 API';
+        const pending=()=>{notice.textContent=FIELDNOTE_BROWSER.booted?'正在验证主模型与复核模型，请稍候…':FIELDNOTE_BROWSER.progress+'；环境就绪后会自动测试 API。';};
+        pending();window.addEventListener('fieldnote-runtime-status',pending);
+        try{await FIELDNOTE_BROWSER.ready;}finally{window.removeEventListener('fieldnote-runtime-status',pending);}
+      }
+      notice.textContent=reset?'正在恢复配置…':'正在验证主模型'+(config.reviewer?'及独立复核模型':'')+'…';
+      qaModel=await api("/api/project-qa/settings","POST",reset?{reset:true}:config);
       qaRequest++;
       await refreshPipeline(false);
       form.reset();
       if(form.isConnected) removeDialog();
       const status=root.querySelector("#qa-model-status");
       if(status) status.textContent="AI 模型 · "+qaModel.model;
-      toast(reset?"已恢复系统默认模型":"项目模型连接成功");
+      toast(reset?"已恢复系统默认模型":"项目 API 已启用 · "+qaModel.model+(qaModel.active_reviewer?" · 独立复核已连接":" · 独立复核待配置"));
     } catch(error) {
-      notice.textContent=error.message;
+      notice.classList.remove("is-progress");notice.textContent=error.message;
+      if(configIsSchool(form)&&window.FIELDNOTE_BROWSER&&!form.querySelector('[data-connector-download]')){
+        const link=document.createElement('a');link.href='local-api-bridge.zip';link.download='FIELDNOTE_学校API本地连接.zip';
+        link.dataset.connectorDownload='';link.textContent='下载学校 API 本地连接服务';link.className='api-connector-download';
+        notice.after(link);
+      }
     } finally {
       button.disabled=false;
       button.textContent=reset?"恢复系统默认":"测试连接并启用";
@@ -1430,6 +1571,7 @@
     qaChats=listing.chats;
     qaModel=model;
     renderInboxBadge();
+    if(!qaOpen&&s.page==='base'&&resultTab==='todo'&&!root.querySelector('textarea:focus,input:focus')&&!window.getSelection()?.toString())renderBaseContent();
     if(editing)return;
     if(qaChatId&&!currentChat()) qaChatId=null;
     renderQuestionContent();
@@ -1447,7 +1589,7 @@
     const draftKey=chat?qaDraftKey(chat):null;
     const pending=creating?"create":chat?.id;
     if(!pending||qaPending.has(pending)) return;
-    const payload=creating?{title:formData.get("title"),participants:formData.getAll("participants")}:
+    const payload=creating?{title:formData.get("title"),mode:formData.get("mode")||"ask",participants:formData.getAll("participants")}:
       {chat_id:chat.id,question:formData.get("question")};
     qaPending.add(pending);
     qaRequest++;
@@ -1491,7 +1633,7 @@
     panel.id="agent-panel";
     panel.setAttribute("aria-labelledby","agent-heading");
     const prompts=role==="consultant"?["有哪些数据还要核对？","结论是怎么得出的？"]:!reviewReady()?["当前进度如何？","我有哪些待办？"]:role==="manager"?["哪些结论还缺证据？","梳理关键假设和风险"]:["最终建议是什么？","哪些条件会改变结论？"];
-    panel.innerHTML='<header><div><h2 id="agent-heading">'+railIcon("agent")+'项目助手</h2><small>'+esc(visibleProjectTitle())+'</small></div><button type="button" aria-label="关闭项目助手">×</button></header>'+
+    panel.innerHTML='<header><div><h2 id="agent-heading">'+railIcon("agent")+'项目助手</h2><small>'+esc(visibleProjectTitle())+'</small></div><button type="button" class="agent-back" aria-label="返回上一步，关闭项目助手">← 返回上一步</button></header>'+
       '<div class="agent-log" aria-live="polite"></div><form id="private-ask"><div>'+prompts.map(q=>'<button type="button" class="agent-prompt">'+q+'</button>').join("")+'</div><textarea required rows="3" maxlength="1000" aria-label="询问项目助手" placeholder="关于这个项目，你想了解什么？"></textarea>'+
       '<footer><small>仅当前身份可见 · '+esc(roles[role][0])+'</small><button class="button-primary">提问 ↑</button></footer></form>';
     document.body.append(panel);
@@ -1510,7 +1652,7 @@
     const label=s.final_report?"委员会确认稿":role==="manager"?"顾问送审稿":role==="committee"?"经理批准稿":"当前工作稿";
     const preview='<div class="agent-brief"><small>'+esc(label)+'</small><p>'+esc(summary)+'</p></div>';
     function display(messages){
-      log.innerHTML=preview+'<p class="agent-context">'+scope+'。回答会列出引用的项目依据。'+(s.project?.demo_archive?"只读归档不保存新提问。":"")+'</p>'+
+      log.innerHTML=preview+'<p class="agent-context">'+scope+'。回答会列出引用的项目依据。'+'</p>'+
         messages.map(({text,answer})=>'<p class="agent-q">'+esc(text)+'</p><article><b>项目助手</b>'+answerParagraphs(answer).map(b=>'<p>'+esc(b)+'</p>').join("")+
           (answer.references?.length?'<details><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':"")+'</article>').join("");
       if(agentPending.has(key))log.insertAdjacentHTML("beforeend",'<p>正在核对项目依据…</p>');
@@ -1541,12 +1683,12 @@
     };
     panel.addEventListener("agent-update",()=>refresh().catch(error));
   }
-  function openQuestions() {
-    if(qaOpen){renderQuestionContent();return;}
+  function openQuestions(chatId=null) {
+    if(qaOpen){if(chatId){qaChatId=chatId;composeOpen=false;qaHighlightedKey='';}renderQuestionContent();return;}
     qaChats=[];
-    qaChatId=null;
+    qaChatId=chatId;
     qaModel=null;
-    qaOpen=true;msgOpen=true;
+    qaOpen=true;msgOpen=true;qaHighlightedKey='';qaHighlightIndices=new Set();
     render();
     window.scrollTo(0,0);
     void refreshQuestions().catch(error=>toast(error.message,true));
@@ -1689,7 +1831,7 @@
       const figure=root.querySelector(".report-image");
       if(figure){
         figure.insertAdjacentHTML("beforeend",'<aside class="inline-comment"><header><strong>原位批注</strong><button class="text-button" data-action="close-inline-comment">关闭</button></header>'+commentCard(item)+'</aside>');
-        if(s.project.demo_archive)figure.querySelectorAll(".inline-comment form,.inline-comment button:not([data-action=close-inline-comment])").forEach(e=>e.remove());
+
         return;
       }
     }
@@ -1698,12 +1840,41 @@
     else root.querySelector("#result-content").insertAdjacentHTML("afterbegin",note);
   }
 
+  function locateCommentText(comment,container=root){
+    const text=comment.selected_text?.trim();if(!text)return;
+    container.querySelectorAll('.comment-origin').forEach(el=>el.classList.remove('comment-origin'));
+    const target=[...container.querySelectorAll('p,pre,li,blockquote,h1,h2,h3,strong,span')]
+      .filter(el=>!el.closest('button,nav,header,form,.context-comment')&&el.textContent.includes(text))
+      .sort((a,b)=>a.textContent.length-b.textContent.length)[0];
+    if(target){for(let el=target.parentElement;el&&el!==container;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;target.classList.add('comment-origin');target.scrollIntoView({block:'center'});}
+  }
+  async function openContextComment(comment){
+    const view=comment.workspace_view;
+    if(comment.source_path&&window.FIELDNOTE_BROWSER){
+      await goWorkspace('sources');openCommentId=comment.id;
+      await FIELDNOTE_BROWSER.showSource(comment.source_path,null,true);
+      locateCommentText(comment,document.querySelector('.browser-source-reader'));return true;
+    }
+    if(!['journey','desk','chat','data','code','tools','strategy','dependencies','history','files'].includes(view))return false;
+    if(view==='desk'&&s.role!=='consultant')return false;
+    if(view==='chat')openQuestions(comment.chat_id);else await goWorkspace(view);
+    if(view==='chat'){
+      await refreshQuestions();qaChatId=comment.chat_id;qaHighlightedKey='';renderQuestionContent();
+    }else if(view==='desk'){
+      desk.board=!!comment.desk_board;desk.inspect=comment.desk_step??null;paintDesk();
+    }
+    openCommentId=comment.id;
+    const container=root.querySelector('#result-content,.desk-body,#qa-workspace,#content-body');
+    container?.insertAdjacentHTML('afterbegin','<aside class="origin-banner context-comment"><span>批注原文 · '+esc(comment.selected_text)+'</span>'+route('annotations','查看批注与回复')+'</aside>');
+    locateCommentText(comment,container||root);return true;
+  }
   async function openInlineComment(id) {
     const selected=s.comments.find(c=>c.id===id);if(!selected)return;
+    if(await openContextComment(selected))return;
     const origin=await api("/api/comment-origin?"+new URLSearchParams({project:s.project.id,role:s.role,comment:id}));
     annotationOrigin=origin.report;annotationOriginLabel=origin.label;
     closeQuestions();s.page="base";s.historyVersion=null;
-    const original=["images","graph","sources","reasoning"].includes(selected.section)?selected.section:"reasoning";
+    const original=["images","graph","sources","reasoning"].includes(selected.section)?selected.section:selected.workspace_view==='overview'?"images":"reasoning";
     resultTab=original;openCommentId=id;s.activeNode=original==="images"?"":selected.target_id;
     imageIndex=selected.report_page??Math.max(0,slideNodes.findIndex(nodes=>nodes.includes(selected.target_id)));
     render();
@@ -2105,7 +2276,7 @@
   }
 
   function isUnread(item) {
-    if(!s.role||![item.role,requestRecipient(item)].includes(s.role)) return false;
+    if(item.confirmed_at||item.resolved||!s.role||![item.role,requestRecipient(item)].includes(s.role)) return false;
     return incomingRevision(item)>Number(localStorage.getItem(readRequestKey(item))??-1);
   }
 
@@ -2113,8 +2284,18 @@
     return count?'<span class="inbox-count" aria-label="'+count+' 条未读沟通">'+count+'</span>':"";
   }
 
+  function actionableComments(){
+    return s.comments.filter(item=>{
+      if(item.resolved||item.confirmed_at)return false;
+      const recipient=requestRecipient(item)||"consultant",status=requestStatus(item);
+      if(recipient===item.role)return s.role===recipient;
+      return status==="confirmation"?s.role===item.role:s.role===recipient;
+    });
+  }
   function todoMessageCount(){
-    return Math.max(unreadTotal(),visibleRequests().filter(c=>!c.confirmed_at&&!c.resolved).length+Number(needsFinalReceipt()));
+    const chatTasks=s.role==="consultant"?qaChats.filter(c=>!c.completed_at&&questionUnread(c)).length:0;
+    const reviewTask=s.role==="manager"&&s.manager_review?.status==="pending"&&!s.final_report||s.role==="committee"&&s.progress?.stage==="approved"&&!s.final_report;
+    return actionableComments().length+chatTasks+Number(needsFinalReceipt())+Number(!!reviewTask);
   }
   function todoBadge(){return unreadBadge(todoMessageCount());}
   function requestInboxBadge() {
@@ -2184,7 +2365,7 @@
       (original.selected_text?'<blockquote>'+esc(original.selected_text)+'</blockquote>':'')+
       '<p>'+esc(original.text)+'</p>'+(original.replacement_text?'<p>调整后的措辞　'+esc(original.replacement_text)+'</p>':'')+
       requestAttachments(comment,comment.forward_files)+'</section>':"";
-    const unread=isUnread(comment);
+    const unread=!closed&&isUnread(comment);
     const owner=s.role===comment.role;
     const ownerReply=owner&&!closed?'<form class="response-form" data-request-follow-up="'+id+'"><label>继续回复<textarea name="text" required maxlength="3000" rows="2" placeholder="可以追问或补充说明"></textarea></label><div class="review-links"><button class="button-secondary">发送回复</button>'+
       '<button type="button" class="button-primary" data-confirm-request="'+id+'">结束批注</button></div></form>':'';
@@ -2195,7 +2376,7 @@
   }
 
   function replyForm(comment,label="回复提交人") {
-    const edit=s.role!=="consultant"||!comment.selected_text?'':'<details><summary>如需修改报告</summary><div class="response-grid"><label>处理方式<select name="disposition"><option value="reply">仅回复</option><option value="modified">在原版本修改</option></select></label><label>替换选中文字<textarea name="replacement_text" rows="2"></textarea></label></div></details>';
+    const edit=s.final_report||s.role!=="consultant"||!comment.selected_text?'':'<details><summary>如需修改报告</summary><div class="response-grid"><label>处理方式<select name="disposition"><option value="reply">仅回复</option><option value="modified">在原版本修改</option></select></label><label>替换选中文字<textarea name="replacement_text" rows="2"></textarea></label></div></details>';
     return '<form class="response-form" data-reply="'+esc(comment.id)+'"><label>'+label+'<textarea name="reply" required maxlength="3000"></textarea></label><details class="reply-attachments"><summary>附加资料</summary><label>补充资料<input name="files" type="file" multiple accept=".pdf,.pptx,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.txt,.md,.json"><small>附件随本条回复送达，合计最多 20 MB。</small></label></details>'+edit+'<button class="button-primary">发送回复</button></form>';
   }
 
@@ -2235,9 +2416,10 @@
   }
 
   function consultantTodo() {
-    const local=s.comments.filter(item=>!requestRecipient(item));
-    const pending=local.filter(item=>!item.resolved);
-    const done=local.filter(item=>item.resolved);
+    const visible=s.comments.filter(item=>[item.role,requestRecipient(item)||"consultant"].includes(s.role));
+    const pending=actionableComments();
+    const done=visible.filter(item=>item.resolved||item.confirmed_at);
+    const waiting=visible.filter(item=>!item.resolved&&!item.confirmed_at&&!pending.includes(item));
     const [status,next]=consultantReviewStatus();
     const action=s.final_report?"":s.manager_review?.status==="pending"?'<button class="button-secondary" data-share-role="manager">复制经理审阅入口</button>':sendForReviewButton();
     const share=s.approved_report?'<button class="button-secondary" data-share-role="committee">复制委员会入口</button>':'';
@@ -2247,12 +2429,13 @@
       (hasFinalNotice()?'<span class="request-new-label">未读</span>':'')+
       '<p>'+esc(final.confirmed_at)+' · '+(final.assessment?fmt(final.assessment.sales_units)+' 辆 · '+cash(final.assessment.net_contribution_yuan)+' · '+esc(final.assessment.recommendation):esc(final.data.report_sections?.[0]?.body||"咨询成果"))+'</p></div>'+
       '<button type="button" class="button-secondary" data-action="view-final-notice">查看最终稿</button></aside>':'';
-    const nextStep=nextPanel(true);
-    const messages=visibleRequests().filter(item=>!item.resolved&&!item.confirmed_at);
-    const messagePanel=messages.length?panel("待处理消息",messages.length+" 条",cards(messages)):"";
-    return nextStep+notice+messagePanel+'<section class="workbench-header"><div><strong>'+esc(status)+'</strong><p>'+esc(next)+'</p></div><div class="review-links">'+action+share+'</div></section>'+
-      projectReturnNote()+'<section class="todo-team"><strong>项目沟通 '+chatBadge()+'</strong>'+route("chat","打开消息与新建对话 →")+'</section>'+panel("待处理的页面批注",pending.length+" 条 · 来自报告、推导或资料中的文字选区",cards(pending)||'<p class="empty-note">没有待处理意见。</p>')+
-      (done.length?'<details class="consultant-history"><summary>已处理的页面批注（'+done.length+'）</summary>'+cards(done)+'</details>':'');
+    const nextStep=s.final_report?.completed_at?"":nextPanel(true);
+    const unread=qaInboxContext===s.project.id+":"+s.role?qaChats.filter(c=>!c.completed_at&&questionUnread(c)):[];
+    const chatTasks=unread.map(c=>'<article class="todo-discussion"><div><small>项目沟通 · 新消息</small><strong>'+esc(c.title)+'</strong></div><button class="button-secondary" data-todo-chat="'+esc(c.id)+'">查看消息</button></article>').join("");
+    return nextStep+notice+'<section class="workbench-header"><div><strong>'+esc(status)+'</strong><p>'+esc(next)+'</p></div><div class="review-links">'+action+share+'</div></section>'+projectReturnNote()+
+      panel("我的待办",(pending.length+unread.length)+" 项 · 批注处理与未读消息",cards(pending)+chatTasks||'<p class="empty-note">暂无待办事项。</p>')+
+      (waiting.length?'<details class="consultant-history"><summary>等待对方处理 · '+waiting.length+'</summary>'+cards(waiting)+'</details>':'')+
+      (done.length?'<details class="consultant-history"><summary>已完成批注 · '+done.length+'</summary>'+cards(done)+'</details>':'');
   }
 
   function consultantProjectWork() {
@@ -2341,15 +2524,17 @@
     const result='<div id="committee-result" aria-live="polite">'+committeeResult(shown)+'</div>';
     const confirm=!s.final_report&&s.progress?.stage==="approved"&&approved.data?'<button type="button" class="button-primary" data-action="committee-confirm">确认并锁定成果</button>':'';
     return title+panel("改款预算 "+fmt(shown.one_time_cost_yuan/10000)+" 万元","累计增量销量以维持现款为对照。",input+result+confirm)+
-      '<details class="committee-details" '+(committeeDetailsOpen?"open":"")+'><summary>详细展示</summary><div id="committee-details-body">'+committeeDetails()+'</div></details>'+
-      (s.final_report?finalPanel():"");
+      '<details class="committee-details '+(committeeFullscreen?'is-fullscreen':'')+'" '+(committeeDetailsOpen?"open":"")+'><summary>项目展示</summary><div id="committee-details-body">'+committeeDetails()+'</div></details>'+
+      (s.final_report&&!(committeeDetailsOpen&&committeeTab==='files')?finalPanel():"");
   }
 
   function committeeDetails() {
     const report=s.final_report||s.committee_report||s.approved_report;
-    const views=report?.data&&report.assessment?displayNavigation(committeeTab==="images"?"report":"reasoning")+'<div id="committee-detail-content">'+(committeeTab==="images"?reportImageViewer():baseReasoning(report.nodes||[],false))+'</div>':'';
-    const files=s.final_report?"":reviewFiles(report?.results,"result");
-    return views+files;
+    if(!report?.data)return '';
+    const tabs=[['images','报告图片'],['reasoning','推导过程'],['graph','资料关系图'],['sources','原始资料'],['history','版本记录'],['files','文件与交付']];
+    const nav='<div class="committee-display-toolbar"><nav class="committee-display-tabs" aria-label="委员会项目展示">'+tabs.map(([key,label])=>'<button type="button" data-committee-view="'+key+'" '+(key===committeeTab?'aria-current="page"':'')+'>'+label+'</button>').join('')+'</nav><button type="button" class="button-secondary" data-committee-fullscreen>'+(committeeFullscreen?'退出全屏':'全屏展示')+'</button></div>';
+    const body=committeeTab==='images'?reportImageViewer():committeeTab==='reasoning'?baseReasoning(report.nodes||[],false):committeeTab==='graph'?sourceGraph():committeeTab==='sources'?baseSources():reviewMaterial(committeeTab);
+    return nav+'<div id="committee-detail-content">'+body+'</div>';
   }
 
   function refreshCommitteeDetails() {
@@ -2432,9 +2617,9 @@
   }
 
   function requestWorkspace() {
-    const inbox=panel("项目沟通","",requestGroups(visibleRequests()),'<button class="text-button" data-action="refresh-requests">刷新消息</button>');
+    const inbox=panel("审阅事项与批注","",requestGroups(visibleRequests()),'<button class="text-button" data-action="refresh-requests">刷新消息</button>');
     if(s.project?.demo_archive) return inbox;
-    return '<div class="manager-requests">'+panel("新消息","",quickCommentForm())+inbox+'</div>';
+    return '<div class="manager-requests">'+panel("新增审阅事项","",quickCommentForm())+inbox+'</div>';
   }
 
   async function refreshRequests() {
@@ -2442,8 +2627,10 @@
     const query=new URLSearchParams({project:project.id,role});
     const result=await api("/api/requests?"+query);
     if(s.role!==role||s.project?.id!==project.id) return;
+    const commentsChanged=JSON.stringify(s.comments.filter(item=>requestRecipient(item)))!==JSON.stringify(result.comments);
     s.comments=[...s.comments.filter(item=>!requestRecipient(item)),...result.comments];
     s.progress=result.progress;
+    if(commentsChanged&&s.page==='base'&&['todo','annotations'].includes(resultTab)&&!qaOpen&&!root.querySelector('textarea:focus,input:focus')&&!window.getSelection()?.toString())renderBaseContent();
     renderProgress();
     renderInboxBadge();
     const notes=root.querySelector(".notes-toggle");
@@ -2511,7 +2698,7 @@
     const committee=s.role==="committee";
     const reviewRole=committee||s.role==="manager";
     const actions="";
-    const content=reviewRole&&s.section==="comments"?pageHeading("项目沟通","")+requestWorkspace():
+    const content=reviewRole&&s.section==="comments"?pageHeading("批注处理","")+requestWorkspace():
       (s.role==="consultant"&&["strategy","dependencies"].includes(s.section)?displayNavigation():"")+workBody();
     const banner=s.historyVersion?'<div class="version-banner">正在查看 '+esc(s.historyVersion.label)+' · 历史内容只读<button class="text-button" data-action="latest">回到当前版本</button></div>':'';
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(actions)+
@@ -2574,21 +2761,21 @@
   }
 
   function selectionMouseup() {
-    if(!s.project||document.querySelector(".annotation-dialog")||s.page==="base"&&resultTab==="journey") return;
+    if(!s.project||document.querySelector(".annotation-dialog")) return;
     setTimeout(()=>{
       const selected=window.getSelection();
       const text=selected?.toString().trim();
-      const content=selected?.anchorNode?.parentElement?.closest("#committee-detail-content, #committee-result, #manager-content, #content-body, #result-content");
-      if(s.role==="consultant"&&["todo","project-work"].includes(resultTab)) return removeSelectionButton();
+      const content=selected?.anchorNode?.parentElement?.closest(".source-reader-body, #committee-detail-content, #committee-result, #manager-content, #content-body, #result-content, .desk-body, .discussion-log, .agent-log");
       if(!text||!content||!selected.rangeCount||!content.contains(selected.focusNode)) return removeSelectionButton();
       const range=selected.getRangeAt(0);
       const base=content.id==="result-content";
       const manager=content.id==="manager-content";
       const start=range.startContainer.nodeType===Node.ELEMENT_NODE?range.startContainer:range.startContainer.parentElement;
-      const block=start?.closest(base||manager?"[data-node]":"[data-annotation-anchor]");
+      if(start?.closest('input,textarea,select,button,nav'))return removeSelectionButton();
+      const block=start?.closest("[data-node],[data-annotation-anchor]");
       const rect=range.getBoundingClientRect();
       const target=block?.closest("[data-node]")?.dataset.node||"input";
-      s.selected={selected_text:text,anchor:block?.dataset.annotationAnchor||target,target_id:target,section:base?resultTab:s.section,report_page:base&&resultTab==="images"?imageIndex:null,version_id:s.historyVersion?.id||currentVersionId()};
+      s.selected={selected_text:text,anchor:block?.dataset.annotationAnchor||target,target_id:target,section:base?resultTab:s.section,workspace_view:activeWorkspaceView(),desk_board:s.page==='desk'&&desk.board,desk_step:s.page==='desk'?desk.inspect:null,chat_id:qaOpen?qaChatId:null,source_path:start.closest('.browser-source-reader')?.dataset.sourcePath||'',report_page:base&&resultTab==="images"?imageIndex:null,version_id:s.historyVersion?.id||currentVersionId()};
       const layer=start.closest("#slide-text");
       if(layer){
         const a=[...layer.children].indexOf(range.startContainer.parentElement),b=[...layer.children].indexOf(range.endContainer.parentElement);
@@ -2596,7 +2783,7 @@
       }
       if(base||manager){s.activeNode=target;highlightResult();}
       removeSelectionButton();
-      if(s.project.demo_archive) return;
+
       const button=document.createElement("button");
       button.className="selection-action";
       button.textContent="＋ 批注选中文字";
@@ -2604,8 +2791,8 @@
       button.style.top=Math.max(10,rect.top-42)+"px";
       button.addEventListener("mousedown",event=>event.preventDefault());
       button.addEventListener("click",openAnnotationDialog);
-      document.body.append(button);
-      if(base||manager){
+      (start.closest('dialog[open]')||document.body).append(button);
+      if((base||manager)&&s.role!=="committee"){
         const jump=document.createElement("button");
         jump.className="selection-action trace-jump";
         jump.textContent=manager?(managerTab==="reasoning"?"查看报告":"查看推导"):resultTab==="reasoning"?"关系图":"查看推导";
@@ -2621,6 +2808,8 @@
   function openAnnotationDialog() {
     if(!s.selected) return;
     removeSelectionButton();
+    document.querySelector('dialog.browser-source-reader[open]')?.close();
+    document.querySelector('dialog#agent-panel[open]')?.close();
     const text=s.selected.selected_text;
     document.body.insertAdjacentHTML("beforeend",'<div class="scrim" data-annotation-scrim><section class="dialog annotation-dialog"><header><div><span class="eyebrow">页面选区批注</span><h2>提交批注</h2><p>'+esc(visibleProjectTitle())+' · '+esc(roles[s.role]?.[0]||"项目草稿")+'</p></div><button class="close-button" data-action="close-dialog">×</button></header><blockquote class="selected-quote">“'+esc(text)+'”</blockquote><form id="annotation-form"><label>批注或问题<textarea name="text" required rows="4" placeholder="例如：按 24,000 辆重新测算，说明预算建议是否改变"></textarea></label><button class="button-primary">提交选区批注</button></form></section></div>');
     document.querySelector("#annotation-form textarea").focus();
@@ -2631,6 +2820,7 @@
     return s.versions.filter(item=>item.case_id===s.data.case_id).slice(-1)[0]?.id||"";
   }
   function render() {
+    trackWorkspaceNavigation();
     dismissProjectMenu();
     pendingFinalRender=false;
     if(s.page==="projects") return projectsPage();
@@ -2643,6 +2833,7 @@
   }
 
   function switchResult(tab) {
+    saveNavigationPosition();
     removeSelectionButton();
     openCommentId=null;
     if(tab==="display") tab=displayTab;
@@ -2671,6 +2862,7 @@
   }
 
   function switchManagerTab(tab) {
+    saveNavigationPosition();
     removeSelectionButton();
     managerTab=tab;
     if(tab==="images") locateReportPage();
@@ -2697,7 +2889,8 @@
     annotationOrigin=null;resetDesk();restoreTour(id);
     s.page=s.final_report?.completed_at?"archive":role==="consultant"?(s.manager_review?"base":"desk"):"work";
     resultTab="todo";managerTab="images";committeeTab="images";committeeUnits=null;committeeDetailsOpen=false;
-    if(s.final_report?.completed_at){s.page="base";resultTab="images";}
+    if(s.final_report?.completed_at){s.page=role==="consultant"?"base":"work";s.section="summary";resultTab="images";}
+    committeeFullscreen=false;
     void refreshQuestions().catch(()=>{});
     openCommentId=null; salesNeedsRefresh=false;
     imageIndex=0;
@@ -2886,6 +3079,7 @@
     const reopen=qaOpen;
     closeQuestions();
     s.role=role;
+    committeeFullscreen=false;
     resetDesk();
     s.page=archivePage||(role==="consultant"?s.manager_review||s.final_report?"base":"desk":"work");
     history.replaceState(null,"","?project="+encodeURIComponent(s.project.id)+"&identity="+role);
@@ -2929,7 +3123,7 @@
     event.preventDefault();
     if(!s.selected) return toast("请先从页面选择文字。",true);
     await salesUpdate;
-    const role=s.role;
+    const role=s.role,sourcePath=s.selected.source_path;
     const result=await api("/api/comments","POST",{...Object.fromEntries(new FormData(event.target).entries()),...s.selected,role:role||"draft",project_id:s.project.id,case_id:s.data.case_id,sales_context:role==="committee"?shownReport()?.assessment?.sales_units:null});
     if(result.comment) s.comments=[...s.comments.filter(item=>item.id!==result.comment.id),result.comment];
     else Object.assign(s,result,{role});
@@ -2938,6 +3132,7 @@
     removeDialog();
     render();
     toast("已添加批注，可点击原文旁的编号查看。");
+    if(sourcePath&&window.FIELDNOTE_BROWSER)await FIELDNOTE_BROWSER.showSource(sourcePath,null,true);
   }
   function showForwardDialog(button) {
     const {forward:id,messageIndex}=button.dataset;
@@ -3077,12 +3272,16 @@
     return ({"project-work":"tools",annotations:"annotations",journey:"journey",todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
   }
   async function goWorkspace(view){
-    if(view==="journey")view="files";
+
     await saved;
     if(s.historyVersion){Object.assign(s,await api("/api/project?id="+encodeURIComponent(s.project.id)+"&role="+s.role));}
     closeQuestions();
     if(s.role!=="consultant"&&(!reviewReady()&&!["chat","annotations"].includes(view)||!["annotations","chat","overview","report","graph","sources","files","history","reasoning"].includes(view)))view="overview";
     annotationOrigin=null;
+    if(s.role==="committee"&&reviewReady()&&["report","reasoning","graph","sources","files","history"].includes(view)){
+      s.page="work";s.section="summary";committeeDetailsOpen=true;committeeTab=view==="report"?"images":view;
+      render();root.querySelector('.committee-details')?.scrollIntoView({block:'nearest'});return;
+    }
     if(view==="annotations"){s.page="base";resultTab="annotations";render();window.scrollTo(0,0);return;}
     openCommentId=null;
     if(view==="desk"&&s.role==="consultant"){s.page="desk";s.historyVersion=null;render();window.scrollTo(0,0);return;}
@@ -3261,8 +3460,7 @@
     return pageHeading(s.final_report?"已确认的咨询成果":"决策摘要","先看建议与成立条件，需要时展开依据。")+
       '<article class="committee-summary">'+sections.slice(0,2).map((item,i)=>'<section class="annotatable" data-node="'+(i?'input':'recommendation')+'"><small>'+esc(item.title)+'</small><'+(i?'p':'h2')+'>'+esc(item.body)+'</'+(i?'p':'h2')+'></section>').join("")+'</article>'+
       (!s.final_report&&s.progress?.stage==="approved"?'<button class="button-primary" data-action="committee-confirm">确认并锁定成果</button>':'')+
-      '<details class="committee-details"><summary>查看完整报告与依据</summary>'+displayNavigation("report")+reportImageViewer()+
-      baseReasoning(report.nodes||[],false)+'</details>'+(s.final_report?finalPanel():"");
+      '<details class="committee-details '+(committeeFullscreen?'is-fullscreen':'')+'" '+(committeeDetailsOpen?'open':'')+'><summary>项目展示</summary><div id="committee-details-body">'+committeeDetails()+'</div></details>'+(s.final_report&&!(committeeDetailsOpen&&committeeTab==='files')?finalPanel():"");
   }
   function drawGeneralImage(index,report,exportLayout){
     const data=report.data,sections=data.report_sections||[],section=sections[index]||{title:"待生成",body:"请先核验资料并生成报告。"};
@@ -3289,7 +3487,44 @@
     removeDialog();
     document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog"><header><h2>转发消息</h2><button class="close-button" data-action="close-dialog" aria-label="关闭">×</button></header><p>选择参与人。新讨论包含选中的消息及其 AI 答复。</p><form id="forward-project-message" data-chat="'+esc(chat.id)+'" data-index="'+button.dataset.qaForward+'"><label>讨论名称<input name="title" value="'+esc(chat.title)+'"></label><fieldset>'+Object.entries(roles).map(([key,info])=>'<label><input type="checkbox" name="participants" value="'+key+'" '+(key===s.role?'checked disabled':'')+'>'+info[0]+'</label>').join("")+'</fieldset><button class="button-primary">转发并发起讨论</button></form></section></div>');
   }
+  document.addEventListener("change",event=>{
+    if(event.target.matches('#project-qa-form select[name=mode]')){
+      const chat=currentChat();if(!chat)return;
+      localStorage.setItem(discussionModeKey(chat),event.target.value);
+      const input=root.querySelector('#qa-question');
+      if(input)input.placeholder=event.target.value==='message'?'给参与者留言…':'关于这个项目，想问助手什么？';
+    }
+  });
+  document.addEventListener("toggle",event=>{
+    const el=event.target;
+    if(el.matches?.('[data-discussion-group]')&&el.isConnected&&s.project)
+      localStorage.setItem('fieldnote-discussion-group:'+s.project.id+':'+s.role+':'+el.dataset.discussionGroup,el.open?'open':'closed');
+  },true);
   document.addEventListener("click",event=>{
+    const committeeView=event.target.closest('[data-committee-view]');
+    if(committeeView){
+      committeeTab=committeeView.dataset.committeeView;committeeDetailsOpen=true;openCommentId=null;
+      trackWorkspaceNavigation();refreshCommitteeDetails();return;
+    }
+    const fullscreen=event.target.closest('[data-committee-fullscreen]');
+    if(fullscreen){
+      committeeFullscreen=!committeeFullscreen;
+      root.querySelector('.committee-details')?.classList.toggle('is-fullscreen',committeeFullscreen);
+      fullscreen.textContent=committeeFullscreen?'退出全屏':'全屏展示';return;
+    }
+    const lifecycle=event.target.closest('[data-chat-lifecycle]');
+    if(lifecycle){
+      const chat=currentChat();if(!chat)return;
+      lifecycle.disabled=true;
+      void api('/api/project-qa','POST',{action:lifecycle.dataset.chatLifecycle,chat_id:chat.id}).then(result=>{
+        qaChats=qaChats.map(c=>c.id===result.chat.id?result.chat:c);renderQuestionContent();renderInboxBadge();
+      }).catch(error=>toast(error.message,true)).finally(()=>{lifecycle.disabled=false;});return;
+    }
+    const todo=event.target.closest('[data-todo-chat]');
+    if(todo){
+      const id=todo.dataset.todoChat;
+      openQuestions(id);return;
+    }
     const nav=event.target.closest("[data-workspace-view]");
     if(nav){event.preventDefault();event.stopImmediatePropagation();void goWorkspace(nav.dataset.workspaceView).catch(error=>toast(error.message,true));return;}
     const pipeline=event.target.closest("[data-pipeline-action]");
@@ -3476,7 +3711,7 @@
     const conversation=event.target.closest("[data-qa-chat]");
     if(conversation){
       const id=conversation.dataset.qaChat;
-      qaChatId=id;composeOpen=false;markThread(currentChat());renderInboxBadge();
+      qaChatId=id;composeOpen=false;qaHighlightedKey='';renderInboxBadge();
       qaError="";
       renderQuestionContent();
       root.querySelector('[data-qa-chat="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
@@ -3556,6 +3791,7 @@
     }
     if(!action)return;
     const kind=action.dataset.action;
+    if(kind==="workspace-back")return void workspaceBack().catch(error=>toast(error.message,true));
     if(kind==="add-source-link") return addProjectLink();
     if(kind==="open-draft-demo") return void openDraftDemo().catch(error=>toast(error.message,true));
     if(kind==="archive-results"){s.page="archive-results";return render();}
@@ -3629,11 +3865,11 @@
       return;
     }
     if(kind==="read-all"){
-      qaChats.forEach(markThread);
+      qaChats.forEach(markThread);qaHighlightedKey='';qaHighlightIndices=new Set();
       root.querySelectorAll(".qa-conversation").forEach(clearThreadIndicators);
       root.querySelectorAll("[data-request-id]").forEach(markRequestRead);
       visibleRequests().forEach(item=>localStorage.setItem(readRequestKey(item),String(incomingRevision(item))));
-      renderInboxBadge();return;
+      renderInboxBadge();if(qaOpen)renderQuestionContent();return;
     }
     if(kind==="read-qa"){
       const chat=currentChat();
