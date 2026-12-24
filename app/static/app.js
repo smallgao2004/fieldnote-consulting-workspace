@@ -973,6 +973,19 @@
     toast(({delete:"项目已删除。",archive:"已移至「已归档」，可右键恢复。",restore:"项目已恢复。"})[op]);
   }
 
+  function overviewIdentity(){
+    const role=s.role||'consultant';
+    return '<label class="project-identity overview-identity" for="review-role">切换身份<select id="review-role" aria-label="切换身份">'+
+      Object.entries(roles).map(([key,value])=>'<option value="'+key+'" '+(key===role?'selected':'')+'>'+value[0]+'</option>').join('')+'</select></label>';
+  }
+  async function switchOverviewIdentity(role){
+    if(!roles[role])return;
+    s.role=role;
+    const url=new URL(location.href);url.searchParams.set('identity',role);
+    history.replaceState(null,'',url.pathname+url.search);
+    render();
+    await refreshProjectOverview();
+  }
   function projectOverview() {
     const projects=s.projects.filter(p=>!p.archived_at);
     const archives=s.projects.filter(p=>p.archived_at);
@@ -1010,7 +1023,7 @@
     };
     const cards=projects.map(card).join("");
     const archived=archives.length?'<details class="overview-archive" '+(archiveExpanded?"open":"")+'><summary>已归档 · '+archives.length+'</summary>'+archives.map(card).join("")+'</details>':"";
-    root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览 '+(s.role?" · "+roles[s.role][0]:"")+'</span></header>'+
+    root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览 '+(s.role?" · "+roles[s.role][0]:"")+'</span>'+overviewIdentity()+'</header>'+
       '<div class="create-wrap overview-wrap"><section class="overview-heading"><div><h1>项目总览</h1><p data-project-count>共 <strong>'+projects.length+'</strong> 个项目 · 进行中 '+active+' · 已结束 '+(projects.length-active)+'</p></div>'+
       '<button type="button" class="button-primary" data-action="new-project">＋ 新建项目</button></section>'+
       demoProjectOverview()+'<div class="overview-list">'+(cards||'<div class="overview-empty"><h2>暂无项目</h2><p>点击上方「新建项目」开始。</p></div>')+'</div>'+
@@ -1215,8 +1228,9 @@
   },true);
 
   async function refreshProjectOverview() {
-    const {projects,examples=null}=await api("/api/projects"+(s.role?"?role="+s.role:""));
-    if(s.page!=="home"||(JSON.stringify(s.projects)===JSON.stringify(projects)&&JSON.stringify(demoProjects)===JSON.stringify(examples))) return;
+    const listingRole=s.role;
+    const {projects,examples=null}=await api("/api/projects"+(listingRole?"?role="+listingRole:""));
+    if(s.role!==listingRole||s.page!=="home"||(JSON.stringify(s.projects)===JSON.stringify(projects)&&JSON.stringify(demoProjects)===JSON.stringify(examples))) return;
     if(root.querySelector(".overview-wrap :focus-visible")||document.querySelector("#recent-project-menu,.scrim")) return;
     s.projects=projects;
     demoProjects=examples;
@@ -3162,7 +3176,10 @@
     annotationOrigin=null;
     const archivePage=["archive","archive-results"].includes(s.page)?s.page:null;
     openRequestId=null;
-    Object.assign(s,await api("/api/role","POST",{role,project_id:s.project.id}));
+    const initialExample=window.FIELDNOTE_BROWSER&&!FIELDNOTE_BROWSER.booted&&s.project.id==='demo-completed';
+    const response=initialExample?await api('/api/project?'+new URLSearchParams({id:s.project.id,role})):
+      await api("/api/role","POST",{role,project_id:s.project.id});
+    Object.assign(s,response);
     const reopen=qaOpen;
     closeQuestions();
     s.role=role;
@@ -3745,7 +3762,15 @@
       event.target.value="";
     }
     if(event.target.id==="project-template") document.querySelector("#selected-template").textContent=event.target.files[0]?.name||"选填 · 默认沿用站内报告图片的版式";
-    if(event.target.id==="review-role"){if(event.target.value) void enterRole(event.target.value).catch(error=>toast(error.message,true));else {closeQuestions();s.role=null;resultTab="images";render();}}
+    if(event.target.id==="review-role"){
+      const select=event.target,role=select.value;
+      if(role){
+        select.disabled=true;select.setAttribute('aria-busy','true');
+        const operation=s.project?enterRole(role):switchOverviewIdentity(role);
+        void operation.catch(error=>{if(select.isConnected)select.value=s.role||'consultant';toast(error.message,true);})
+          .finally(()=>{if(select.isConnected){select.disabled=false;select.removeAttribute('aria-busy');}});
+      }else {closeQuestions();s.role=null;resultTab="images";render();}
+    }
     if(event.target.id==="research-files") {
       const files=[...event.target.files];
       const preview=document.querySelector("#research-folder-preview");
