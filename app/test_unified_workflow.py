@@ -182,6 +182,65 @@ class UnifiedWorkflow(unittest.TestCase):
         trial=self.call('/api/committee-sales',dict(project_id=pid,role='committee',review_id=review['id'],sales_units=24000))
         self.assertEqual(trial['assessment']['net_contribution_yuan'],-28000000)
 
+    def test_private_agent_and_group_context(self):
+        p=self.call('/api/projects',dict(title='沟通范围',question='梳理访谈反馈。'))
+        pid=p['project']['id']
+        def send(action,role='consultant',**args):
+            return self.call('/api/project-qa',dict(project_id=pid,action=action,role=role,**args))
+        def messages(role):
+            return self.call('/api/assistant?project='+pid+'&role='+role)['messages']
+        answer=dict(basis='访谈反馈',blocks=['已核对。'],references=[])
+        with patch.object(app,'answer_with_model',return_value=answer) as model:
+            for role in ['manager','committee','consultant']:
+                self.assertEqual(messages(role),[])
+                send('assistant',role,question=role+'个人记录')
+                self.assertEqual(messages(role)[0]['text'],role+'个人记录')
+                self.assertEqual(self.call('/api/project-qa/chats?project='+pid+'&role='+role)['chats'],[])
+            private=send('create',participants=[],title='个人对话')['chat']
+            send('message',chat_id=private['id'],question='不公开访谈笔记')
+            shared=send('create',participants=['manager'],title='双方讨论')['chat']
+            send('message',chat_id=shared['id'],question='已确认访谈日期')
+            send('ask','manager',chat_id=shared['id'],question='日期是什么？')
+            context=model.call_args.args[1]
+            self.assertEqual(context['audience'],'manager')
+            self.assertIn('已确认访谈日期',str(context['shared_messages']))
+            self.assertNotIn('不公开访谈笔记',str(context))
+            self.assertNotIn('个人记录',str(context))
+            send('assistant','committee',question='阶段如何？')
+            self.assertNotIn('已确认访谈日期',str(model.call_args.args[1]))
+            send('assistant',question='访谈进度？')
+            context=model.call_args.args[1]
+            self.assertIn('workbench',context)
+            self.assertIn('不公开访谈笔记',str(context['shared_messages']))
+            self.assertIn('consultant个人记录',str(context['private_notes']))
+            self.assertNotIn('manager个人记录',str(context))
+
+    def test_guided_replay_and_completed_listing(self):
+        app.load_demo_archive()
+        try:
+            t=self.call('/api/demo-template')
+            d=self.call('/api/demo-project',{})
+            pid=d['project']['id']
+            self.assertTrue(d['project']['example_copy'])
+            for role in ('consultant','manager','committee'):
+                listing=self.call('/api/projects?role='+role)
+                self.assertEqual(listing['examples']['archived']['id'],app.DEMO_ARCHIVE_ID)
+                self.assertIn(pid,[p['id'] for p in listing['projects']])
+            run=d['pipeline']
+            for scope in ('不同的分析范围',t['scope_note']):
+                run=self.pipe(d,'confirm',revision=run['revision'],confirmed=True,
+                    facts=[dict(f,confirmed=True) for f in run['facts']],code=run['code'],scope_note=scope)
+                args=dict(project_id=pid,role='consultant',revision=run['revision'])
+                if scope!=t['scope_note']:
+                    with self.assertRaises(HTTPError) as err:self.call('/api/demo-review',args)
+                    self.assertLess(err.exception.code,500)
+                else:
+                    result=self.call('/api/demo-review',args)['pipeline']
+                    self.assertEqual(result['status'],'verified')
+                    self.assertTrue(result['check']['replay'])
+        finally:
+            app.PROJECTS.pop(app.DEMO_ARCHIVE_ID,None)
+
     def test_general_project_same_review_and_receipts(self):
         files=[dict(path='服务报价.csv',content_base64=base64.b64encode('指标,数值,单位\n预算,3000000,元\n已支付,1450000,元\n'.encode()).decode())]
         p=self.call('/api/projects',dict(title='通用流程功能回归',question='核对预算余额。',files=files))

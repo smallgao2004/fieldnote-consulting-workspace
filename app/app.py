@@ -453,6 +453,7 @@ def project_summary(project: dict) -> dict:
         "domain": current["data"].get("domain","financial"),
         "id": project["id"],
         "demo_archive": project["id"] == DEMO_ARCHIVE_ID,
+        "example_copy": bool(project.get("example_copy")),
         "archived_at": project.get("archived_at"),
         "title": project["title"],
         "description": project["description"],
@@ -600,6 +601,45 @@ def demo_project_payload(title: str) -> dict:
         "description": "赛题 02 的燃油 SUV 改款立项评估。使用比赛模拟的客户试算，结合中国汽车流通协会的市场资料。",
         "source_links": DEMO_LINKS, "files": files, "template_path": template_path,
     }
+
+
+def demo_listing():
+    archived=PROJECTS.get(DEMO_ARCHIVE_ID)
+    return dict(draft_title=DEMO_DRAFT_TITLE, archived=project_summary(archived)
+                if archived and project_progress(archived)['stage']=='completed' else None)
+
+
+def demo_template():
+    data=demo_project_payload(DEMO_DRAFT_TITLE)
+    data["files"]=[f["path"] for f in data["files"]]
+    data["scope_note"]=json.loads((ROOT/'examples'/'guided-review.json').read_text(encoding="utf8"))["scope_note"]
+    return data
+
+
+def replay_review(p,revision):
+    """Reuse only the unchanged sample's recorded review, with its original date."""
+    import project_pipeline as pipeline
+    require=pipeline.require
+    require(p.get("example_copy") and not p.get("final_report") and not p.get("manager_review"),"仅供未送审的体验副本使用。")
+    require(pipeline.JOBS.get(p['id'],{}).get('status')!='running',"请等待当前分析完成。")
+    run=deepcopy(pipeline.ensure(p))
+    require(run['revision']==revision and run['status']=='confirmed','请先确认当前副本的数据。')
+    sample=json.loads((ROOT/'examples'/'guided-review.json').read_text(encoding='utf8'))
+    same="副本内容已调整。请退出引导，在分析与计算中重新生成并独立复核。"
+    original=demo_project_payload(DEMO_DRAFT_TITLE)
+    require(p['question']==original['question'] and p['case_id']=='FDE-02' and len(p['source_files'])==len(original['files']),same)
+    for file in original['files']:
+        path=OUTPUTS/'projects'/p['id']/'sources'/file['path']
+        require(path.is_file() and path.read_bytes()==base64.b64decode(file['content_base64']),same)
+    require(all(run[k]==sample[k] for k in ('facts','scope_note','code')),same)
+    def canonical(rows):
+        return [{k:v for k,v in row.items() if k!='display'} for row in rows]
+    require(canonical(pipeline.execute(run))==canonical(sample['outputs'])==canonical(run['outputs']) and sample['check']['ok'],same)
+    run['sections']=sample['sections']
+    require(not pipeline.numeric_review(p,run),same)
+    run['check']={**sample['check'],'replay':True,'note':'体验回放 · 原案例复核意见。'+sample['check']['note']}
+    run['history'].append(dict(at=pipeline.now(),text='副本已重新计算。数据、代码和结果均与原案例一致，沿用原案例独立复核记录。'))
+    pipeline.commit(__import__(__name__),p,run)
 
 
 def create_project(payload: dict, project_id: str | None = None, pair=None, example=False) -> dict:
@@ -979,7 +1019,14 @@ class Handler(BaseHTTPRequestHandler):
                         ok=role=='manager' or query.get('stage',[''])[0]=='approved'
                 if not ok:return self.json_reply({'error':'该身份暂不可查看此内容。'},403)
             if path.path=='/api/projects':
-                return self.json_reply(dict(projects=[project_summary(workbench.visible(q,role)) for q in PROJECTS.values() if q['id']!=DEMO_ARCHIVE_ID]))
+                return self.json_reply(dict(examples=demo_listing(),projects=[project_summary(workbench.visible(q,role)) for q in PROJECTS.values() if q['id']!=DEMO_ARCHIVE_ID]))
+        if path.path == "/api/demo-template":
+            return self.json_reply(demo_template())
+        if path.path == "/api/assistant":
+            with STATE_LOCK:
+                p=PROJECTS.get(query.get('project',[''])[0])
+                if not p:return self.json_reply({'error':'项目不存在。'},404)
+                return self.json_reply(dict(messages=p.get('assistant_threads',{}).get(role,[])))
         if path.path == "/healthz":
             return self.json_reply({"status": "ok"})
         if path.path == "/published":
@@ -1052,11 +1099,7 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 return self.json_reply({
                     "projects": workspace_project_summaries(),
-                    "examples": {
-                        "draft_title": DEMO_DRAFT_TITLE,
-                        "archived": project_summary(PROJECTS[DEMO_ARCHIVE_ID]) if DEMO_ARCHIVE_ID in PROJECTS and
-                                    project_progress(PROJECTS[DEMO_ARCHIVE_ID])["stage"] == "completed" else None,
-                    },
+                    "examples": demo_listing(),
                 })
         if path.path == "/api/project":
             project_id = query.get("id", [""])[0]
@@ -1169,7 +1212,8 @@ class Handler(BaseHTTPRequestHandler):
             project = PROJECTS.get(project_id)
             if not project:
                 return self.json_reply({"error": "项目不存在。"}, 404)
-            if project_id == DEMO_ARCHIVE_ID:
+            private=action=="assistant"
+            if project_id == DEMO_ARCHIVE_ID and not private:
                 return self.json_reply({"error": "归档示例供查看。请打开新建示例进行交流。"}, 409)
             if action == "forward":
                 source=next((chat for chat in project.get("qa_chats",[]) if chat["id"]==payload.get("chat_id") and role in chat["participants"]),None)
@@ -1196,7 +1240,11 @@ class Handler(BaseHTTPRequestHandler):
                 project.setdefault("qa_chats", []).append(chat)
                 save_projects()
                 return self.json_reply({"chat": chat}, 201)
-            chat = next((item for item in project.get("qa_chats", []) if item["id"] == payload.get("chat_id")), None)
+            if private:
+                chat=dict(participants=[role],messages=project.get('assistant_threads',{}).get(role,[]))
+                action="ask"
+            else:
+                chat = next((item for item in project.get("qa_chats", []) if item["id"] == payload.get("chat_id")), None)
             if not chat or role not in chat["participants"]:
                 return self.json_reply({"error": "当前身份无法参与这段对话。"}, 403)
             question = payload.get("question", "")
@@ -1213,7 +1261,15 @@ class Handler(BaseHTTPRequestHandler):
             participants = set(chat["participants"])
             audience='committee' if 'committee' in participants else 'manager' if 'manager' in participants else 'consultant'
             view=workbench.visible(project,audience)
-            context = deepcopy({key: value for key, value in view.items() if key != "qa_chats"})
+            context = deepcopy({key:value for key,value in view.items() if key not in ("qa_chats","assistant_threads")})
+            context["audience"]=audience
+            if audience=="consultant":
+                context["workbench"]=workbench.workspace(project)
+                context["analysis_memory"]=project.get("analysis_runs",{}).get(project["case_id"],{})
+            elif workbench.released(project,audience):
+                context["analysis_memory"]=(view.get("manager_review") or view.get("approved_report") or {}).get("basis",{}).get("pipeline",{})
+            if len(participants)==1:
+                context["private_notes"]=[m["text"] for m in project.get("assistant_threads",{}).get(role,[])[-6:]]
             context["shared_messages"]=workbench.conversations(project,participants)
             context["comments"] = [item for item in project.get("comments", [])
                                    if participants <= {item["role"], request_recipient(item) or "consultant"}]
@@ -1222,6 +1278,13 @@ class Handler(BaseHTTPRequestHandler):
         except ModelError as error:
             return self.json_reply({"error": str(error)}, 503)
         with STATE_LOCK:
+            if private:
+                entry={**message,"answer":answer}
+                if PROJECTS.get(project_id) is not project:return self.json_reply({"error":"项目已变更。"},409)
+                if project_id!=DEMO_ARCHIVE_ID:
+                    project.setdefault("assistant_threads",{}).setdefault(role,[]).append(entry)
+                    save_projects()
+                return self.json_reply({"message":entry},201)
             chat["messages"].append({**message, "answer": answer})
             save_projects()
             return self.json_reply({"chat": chat}, 201)
@@ -1524,6 +1587,14 @@ class Handler(BaseHTTPRequestHandler):
                     comment.update(resolved=True, disposition="modified", reply=note or f"已在原版本将输入调整为 {value:,} 并重算。", affected=affected)
                 persist_active()
                 return self.json_reply({**make_response(), "active_version": version, "affected": affected})
+            if path=="/api/demo-review":
+                if payload.get("role")!="consultant" or payload.get("project_id")!=ACTIVE_PROJECT_ID:
+                    return self.json_reply({"error":"请打开对应体验副本。"},403)
+                try:
+                    replay_review(active_project(),payload.get('revision'))
+                    return self.json_reply(make_response("consultant"))
+                except (ValueError,OSError) as exc:
+                    return self.json_reply({"error":str(exc)},409)
             if path in {"/api/projects", "/api/demo-project"}:
                 try:
                     result = create_project(demo_project_payload(DEMO_DRAFT_TITLE) if path == "/api/demo-project" else payload,pair=pair,example=path=="/api/demo-project")

@@ -230,9 +230,28 @@
   function route(key,label="",cls="text-button"){
     return '<button type="button" class="'+cls+'" data-workspace-view="'+key+'">'+esc(label||destinations[key][0])+'</button>';
   }
+  const workOrder=["sources","strategy","data","code","reasoning","graph","dependencies","tools","history","files"];
+  const groupOpen=(key,initial)=>localStorage.getItem("fn-group-"+key)==="open"||initial&&localStorage.getItem("fn-group-"+key)!=="closed";
+  function group(key,title,body,initial=true){
+    return '<details class="nav-group '+(key==="more"?"rail-more":"")+'" data-fold="'+key+'" '+(groupOpen(key,initial)?"open":"")+'><summary>'+title+'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>'+body+'</details>';
+  }
+  function displayNavigation(current=activeWorkspaceView()){
+    if(!reviewReady())return "";
+    const basic=["report","reasoning","graph","sources"];
+    const keys=basic.concat(s.role==="consultant"?workOrder.filter(x=>!basic.includes(x)):["history","files"]);
+    const names={report:"报告图片",graph:"资料关系图",strategy:"整理方式",dependencies:"推导检索",tools:"研究与导出"};
+    return '<nav class="show-tabs" aria-label="项目展示">'+keys.map(k=>'<button type="button" data-workspace-view="'+k+'" '+(current===k?'aria-current="page"':'')+'>'+esc(names[k]||destinations[k][0])+'</button>').join("")+'</nav>';
+  }
+  function reportDownloads(){
+    if(s.final_report?.files?.length){
+      return '<div class="report-downloads">'+s.final_report.files.map(n=>'<a class="generated-file" href="/api/final-file?'+esc(new URLSearchParams({project:s.project.id,name:n}))+'"><strong>'+esc(s.final_report.replacements?.[n]?.name||n)+'</strong><small>最终交付 · 打开或下载 ↗</small></a>').join("")+'</div>';
+    }
+    if(s.role==="consultant")return generatedDeliverables(false);
+    const m=s.role==="manager",r=m?s.manager_review:s.approved_report;
+    return r?reviewLinks(r,m?"submitted":"approved"):"";
+  }
   function projectNav(view,role){
     const item=(k,label)=>projectNavButton((label||destinations[k][0])+(k==="chat"?chatBadge():""),destinations[k][1],k,view===k);
-    const more=keys=>'<details class="rail-more" '+(keys.includes(view)?"open":"")+'><summary>更多工具</summary>'+keys.map(k=>item(k)).join("")+'</details>';
     const title='<div class="rail-project-label">'+esc(s.project.title)+'</div>';
     const active=s.page==="desk"&&!qaOpen;
     if(role!=="consultant"){
@@ -241,10 +260,12 @@
         '<button data-desk="expand" aria-label="'+(desk.review?"收起":"展开")+section+'" aria-expanded="'+desk.review+'"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m5 8 5 5 5-5"/></svg></button></div>'+
         (desk.review?'<div class="review-children">'+(reviewReady()?item("report",role==="manager"?"报告与批注":"报告详情")+item("graph","依据与关系")+item("sources")+item("files")+item("history"):'<p>等待'+(role==="manager"?"顾问送审":"经理批准")+'</p>')+'</div>':"")+item("chat")+"</nav>";
     }
-    return '<nav class="project-destinations"><div class="rail-project-label">项目构建</div>'+item("desk")+item("report","展示区 · 报告与批注")+item("overview")+item("journey")+
-      (s.manager_review||s.final_report?'<div class="team-nav">'+item("chat")+'</div>':"")+'</nav>'+
-      more(["data","code","graph","files","history","sources","reasoning","strategy","dependencies","tools"])+
-      (active?fileTree():"");
+    const build=item("desk","顾问工作台")+item("report","展示区")+item("overview")+
+      group("more","更多工具",workOrder.map(k=>item(k)).join(""),false);
+    const timeline=item("journey","全过程记录")+item("history","版本记录")+item("files","文件与交付");
+    return '<nav class="project-destinations consultant-groups">'+group("build","项目构建",build)+
+      group("journey","项目全过程",timeline)+'</nav>'+
+      (active?group("materials","项目资料 · "+listFiles().length,fileTree()):"");
   }
   function listFiles(){return s.project.source_files||[];}
   function fileTree(){
@@ -268,7 +289,7 @@
       }
       return html+dir.files.map(fileButton).join("");
     }
-    return '<section class="file-tree"><div><strong>项目资料 · '+listFiles().length+'</strong><button data-desk="classify">AI 分类</button></div><select aria-label="目录视图" id="file-kind"><option value="raw">原始目录</option><option value="group" '+(desk.grouped?"selected":"")+'>项目分类</option></select><div class="tree-list">'+(show(t,"")||'<small>可从下方对话框补充资料</small>')+'</div></section>';
+    return '<section class="file-tree"><div><strong>资料目录</strong><button data-desk="classify">AI 分类</button></div><select aria-label="目录视图" id="file-kind"><option value="raw">原始目录</option><option value="group" '+(desk.grouped?"selected":"")+'>项目分类</option></select><div class="tree-list">'+(show(t,"")||'<small>可从下方对话框补充资料</small>')+'</div></section>';
   }
   function fileButton(i){
     const f=listFiles()[i];
@@ -513,11 +534,7 @@
   function deskClick(el){
     const {desk:act,file,folder,edge,remove,drop}=el.dataset;
     if(act==="expand"){desk.review=!desk.review;root.querySelector(".workspace-rail").outerHTML=workspaceRail("project");return;}
-    if(act==="assistant"){
-      if(s.role==="consultant"&&!s.project.demo_archive){desk.board=false;goWorkspace("desk").then(()=>root.querySelector("#desk-form textarea")?.focus());return;}
-      if(s.project.demo_archive){openQuestions();return;}
-      void assistantChat().catch(e=>toast(e.message,true));return;
-    }
+    if(act==="assistant"){assistantChat();return;}
     if(act==="journey")return goWorkspace("journey");
     if(act==="log"||act==="canvas"){
       desk.inspect=el.hasAttribute("data-focus-step")?Number(el.dataset.focusStep):null;desk.board=act==="canvas";desk.full=false;desk.fromStart=true;return goWorkspace("desk");
@@ -569,6 +586,7 @@
   document.addEventListener("toggle",e=>{
     const el=e.target;
     if(!el.isConnected)return;
+    if(el.matches("[data-fold]"))localStorage.setItem("fn-group-"+el.dataset.fold,el.open?"open":"closed");
     if(el.matches("details[data-tree]"))desk?.folders.set(el.dataset.tree,el.open);
     if(el.matches(".overview-archive"))archiveExpanded=el.open;
     if(el.matches(".rail-archive"))localStorage.setItem("fn-archived",el.open?"on":"off");
@@ -667,15 +685,20 @@
     return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="project-top">‹ 项目首页</button><strong title="'+esc(s.project.title)+'">'+esc(s.project.title)+'</strong></div><div class="project-primary-tools">'+
       '<button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
       '<label class="project-identity" for="review-role">身份<select id="review-role">'+options+'</select></label></div></div>'+
-      '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div></header>';
+      '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div>'+coach()+'</header>';
   }
   async function loadProjects() {
     const params=new URLSearchParams(location.search);
-    if(params.get("project")&&roles[params.get("identity")])return openProject(params.get("project"),params.get("identity"));
+    if(params.get("project")&&roles[params.get("identity")]){
+      await openProject(params.get("project"),params.get("identity"));
+      if(!guide&&params.get("view")==="report")await goWorkspace("report");
+      return;
+    }
     const listingRole=roles[params.get("identity")]?params.get("identity"):null;
     const result=await api("/api/projects"+(listingRole?"?role="+listingRole:""));
     demoProjects=result.examples||null;
     s.projects=result.projects;s.project=null;s.role=listingRole;s.page="home";render();
+    if(params.get("tour")==="start")return openDraftDemo();
     const invite=new URLSearchParams(location.search);
     const projectId=invite.get("project");
     const invitedRole=invite.get("identity");
@@ -732,7 +755,7 @@
       const id=esc(project.id), title=esc(project.title);
       const [label,tone]=railStatus(project);
       return '<div class="rail-project-row" data-project-row="'+id+'"><button type="button" data-open="'+id+'" class="rail-project '+(project.id===s.project?.id?"current":"")+'">'+
-        '<span class="rail-status" data-tone="'+tone+'" title="'+label+'" role="img" aria-label="'+label+'"></span><span class="rail-project-title" title="'+title+'">'+title+'</span></button>'+
+        '<span class="rail-status" data-tone="'+tone+'" title="'+label+'" role="img" aria-label="'+label+'"></span><span class="rail-project-title" title="'+title+'">'+(project.example_copy?"体验副本 · "+esc(project.id.slice(-5).toUpperCase()):title)+'</span></button>'+
         projectMenuButton(project,"rail-project-menu")+'</div>';
     }).join("");
   }
@@ -821,7 +844,7 @@
       const note=project.question?'<p class="overview-question">'+esc(project.question)+'</p>':"";
       const result=project.sales_units==null?"":'<p class="overview-trial">当前销量 <strong>'+fmt(project.sales_units)+' 辆</strong> <span>三年净贡献 <strong>'+cash(project.net_contribution_yuan)+'</strong></span></p>';
       const id=esc(project.id), expanded=expandedOverviewProjects.has(project.id);
-      return '<article class="overview-card" data-project-row="'+id+'"><div class="overview-card-heading"><h2><button type="button" class="overview-toggle" data-overview-toggle="'+id+'" aria-expanded="'+expanded+'" aria-controls="overview-details-'+id+'"><span class="overview-chevron" aria-hidden="true"></span><span><span class="overview-status"><span class="rail-status" data-tone="'+tone+'" aria-hidden="true"></span>'+label+'</span><span class="overview-title">'+esc(project.title)+'</span></span></button></h2>'+
+      return '<article class="overview-card" data-project-row="'+id+'"><div class="overview-card-heading"><h2><button type="button" class="overview-toggle" data-overview-toggle="'+id+'" aria-expanded="'+expanded+'" aria-controls="overview-details-'+id+'"><span class="overview-chevron" aria-hidden="true"></span><span><span class="overview-status"><span class="rail-status" data-tone="'+tone+'" aria-hidden="true"></span>'+label+'</span><span class="overview-title">'+esc(project.title)+(project.example_copy?'<small class="copy-code">副本 '+esc(project.id.slice(-5).toUpperCase())+'</small>':"")+'</span></span></button></h2>'+
         '<button type="button" class="button-secondary" data-open="'+id+'">'+(stage==="completed"?"查看项目":"进入项目")+'</button>'+projectMenuButton(project,"overview-menu")+'</div>'+
         '<div class="overview-details" id="overview-details-'+id+'"'+(expanded?'':' hidden')+'>'+
         note+result+'<p class="overview-next">'+next+'</p><dl class="overview-milestones">'+history+'</dl>'+
@@ -832,8 +855,8 @@
     root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览 '+(s.role?" · "+roles[s.role][0]:"")+'</span></header>'+
       '<div class="create-wrap overview-wrap"><section class="overview-heading"><div><h1>项目总览</h1><p data-project-count>共 <strong>'+projects.length+'</strong> 个项目 · 进行中 '+active+' · 已结束 '+(projects.length-active)+'</p></div>'+
       '<button type="button" class="button-primary" data-action="new-project">＋ 新建项目</button></section>'+
-      '<div class="overview-list">'+(cards||'<div class="overview-empty"><h2>暂无项目</h2><p>点击上方「新建项目」开始。</p></div>')+'</div>'+
-      archived+demoProjectOverview()+'</div></main>';
+      demoProjectOverview()+'<div class="overview-list">'+(cards||'<div class="overview-empty"><h2>暂无项目</h2><p>点击上方「新建项目」开始。</p></div>')+'</div>'+
+      archived+'</div></main>';
   }
 
   function demoProjectOverview() {
@@ -843,32 +866,192 @@
     return '<section class="overview-examples" aria-labelledby="overview-examples-title">'+
       '<h2 id="overview-examples-title">展示项目</h2><div class="overview-examples-grid">'+
       '<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="draft" aria-hidden="true"></span>准备中</p>'+
-      '<h3>'+esc(demoProjects.draft_title)+'</h3><p>在副本上修改白板、核对数据并体验送审。</p>'+
+      '<h3>'+esc(demoProjects.draft_title)+'</h3><p>资料与表单已填好，按提示从建项体验到三方交付。</p>'+
       '<button type="button" class="button-secondary" data-action="open-draft-demo"'+(openingDemo?' disabled':'')+'>'+(openingDemo?"正在创建…":"创建体验副本")+'</button></article>'+
-      (archived?'<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="done" aria-hidden="true"></span>已结束</p>'+
+      (archived||complete?'<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="done" aria-hidden="true"></span>已结束</p>'+
       '<h3>'+esc(complete?.title||archived.title)+'</h3><p>从建项填写、工作台对话、白板推导到三方评审与签收。</p>'+
-      '<div class="sample-links"><button class="button-primary" data-open="'+esc(complete?.id||archived.id)+'">查看完整过程</button>'+(complete?'<button type="button" class="text-button" data-open="'+esc(archived.id)+'">只读归档</button>':"")+'</div></article>':'')+'</div></section>';
+      '<div class="sample-links"><button class="button-primary" data-sample="journey" data-open="'+esc(complete?.id||archived.id)+'">查看完整过程</button><button class="button-secondary" data-sample="report" data-open="'+esc(complete?.id||archived.id)+'">查看报告</button>'+(complete&&archived?'<button type="button" class="text-button" data-open="'+esc(archived.id)+'">只读归档</button>':"")+'</div></article>':'')+'</div></section>';
   }
 
-  async function openDraftDemo() {
-    if(openingDemo) return;
+  // Guided copies use the real project endpoints. Only the sample can replay a prior review.
+  let guide=null,template=null,tourBusy=false;
+  const tourSteps=[
+    ["consultant","new","新建项目","项目名称、问题、原件和模板已填好。只会创建一个独立的体验副本。","创建并进入工作台"],
+    ["consultant","desk","整理资料","左侧的 5 份原件已分类。向下看 8 轮实测对话，了解顾问怎样调整分析计划。","打开工作白板"],
+    ["consultant","board","梳理思路","上排是问题，下排是步骤。点击绿色结果可查看每一步的做法和原文依据。","核对原始数据"],
+    ["consultant","data","确认口径","体验数据已预填。一次性投入 1.2 亿元，单辆贡献 4,000 元，基准增量 36,000 辆。","确认并计算"],
+    ["consultant","code","检查计算","回本线是 30,000 辆。系统会比对原件和计算结果，完全一致时采用原案例的独立复核记录。","查看报告与复核"],
+    ["consultant","report","审阅报告","基准净贡献为 +2,400 万元。可切换上方标签追溯依据，选中原文可添加批注。","体验项目沟通"],
+    ["consultant","chat","选择参与者","已选项目经理。勾选其他角色可扩大讨论范围，只保留自己即可私下提问。","创建对话并留言"],
+    ["consultant","report","顾问送审","确认报告、计算逻辑和复核记录，将这个版本交给项目经理。","提交并切换至经理"],
+    ["manager","overview","经理审阅","下方已填好审阅意见。批准后，委员会将收到这一版报告。","批准并进入委员会"],
+    ["committee","overview","比较下行情景","批准稿采用 36,000 辆。用原件中的下行情景试算，观察建议如何变化。","试算 24,000 辆"],
+    ["committee","overview","确认最终结论","下行情景比回本线低 6,000 辆，净贡献为 −2,400 万元。仅锁定当前体验副本。","确认并锁定副本"],
+    ["consultant","files","生成交付文件","回到顾问身份。按照委员会确认的结论生成汇报、报告和提纲。","生成交付文件"],
+    ["consultant","files","交付成果","可先下载文件检查。发送只发生在本副本内，经理和委员会将分别签收。","发送给两方"],
+    ["manager","files","项目经理签收","检查顾问发送的最终版本，确认收到交付文件。","经理签收"],
+    ["committee","files","委员会签收","完成最后一次签收，副本将自动归入已完成项目。","签收并完成项目"],
+    ["consultant","journey","体验完成","从这里回看建项、工作台、计算、沟通、批准和两方签收。副本可在已完成项目中再次打开。","结束引导"]
+  ];
+  const tourKey=id=>"fieldnote-tour:"+id;
+  function coach(){
+    if(!guide||guide.id!==(s.project?.id||""))return "";
+    const [role,view,title,body,label]=tourSteps[guide.step];
+    if(guide.paused)return '<button class="tour-resume" data-tour="resume">继续体验 · '+title+' →</button>';
+    const here=!guide.id||s.role===role&&(view==="board"?activeWorkspaceView()==="desk"&&desk.board:view===activeWorkspaceView()&&(view!=="desk"||!desk.board));
+    return '<section class="coach" aria-label="体验引导"><div class="tour-index">'+(guide.step+1)+' / '+tourSteps.length+'</div><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+'</p></div><div class="tour-actions"><button data-tour="'+(here?"next":"resume")+'" class="button-primary">'+(here?label:"回到这一步")+' →</button>'+
+      (guide.step===15?"":'<button class="text-button" data-tour="pause">'+(guide.id?"暂停":"退出")+'</button>')+'</div></section>';
+  }
+  function saveTour(){
+    if(guide?.id)localStorage.setItem(tourKey(guide.id),JSON.stringify(guide));
+  }
+  function restoreTour(id){
+    guide=null;
+    if(!s.project.example_copy)return;
+    try{
+      const g=JSON.parse(localStorage.getItem(tourKey(id)));
+      if(g?.id===id&&Number.isInteger(g.step)&&tourSteps[g.step])guide=g;
+    }catch{}
+  }
+  function guideStep(){
+    if(!guide?.id)return 0;
+    const f=s.final_report;
+    if(f)return f.completed_at?15:!f.exported_at?11:!f.sent_at?12:!f.receipts?.manager?13:14;
+    if(s.progress.stage==="approved")return s.committee_report?.assessment?.sales_units===24000?10:9;
+    if(s.progress.stage==="pending")return 8;
+    if(s.pipeline?.status==="verified")return Math.min(7,Math.max(5,guide.step));
+    if(s.pipeline?.status==="confirmed")return 4;
+    return Math.min(3,guide.step);
+  }
+  async function openDraftDemo(){
+    if(openingDemo)return;
     openingDemo=true;
-    const button=root.querySelector('[data-action="open-draft-demo"]');
-    button.disabled=true;
-    button.textContent="正在创建…";
-    try {
-      const result=await api("/api/demo-project","POST",{});
-      s.projects=result.projects;
-      if(s.page==="home") await openProject(result.project.id);
-    } finally {
-      openingDemo=false;
-      const current=root.querySelector('[data-action="open-draft-demo"]');
-      if(current){
-        current.disabled=false;
-        current.textContent="创建体验副本";
+    try{
+      template=await api("/api/demo-template");
+      if(s.page!=="home")return;
+      leaveProject("projects");s.role=null;
+      guide={id:"",step:0};
+      projectsPage();history.replaceState(null,"","?tour=start");
+    }finally{openingDemo=false;}
+  }
+  function tourForm(){
+    const form=root.querySelector("#create-project");
+    form.querySelectorAll("label small,details summary span").forEach(n=>n.remove());
+    for(const field of ["title","question","description"]){
+      form.elements[field].value=template[field];form.elements[field].readOnly=true;
+    }
+    form.querySelector("details").open=true;
+    form.querySelector(".api-fields").closest("details").remove();
+    form.querySelector(".create-files").innerHTML='<h2>项目资料 · 已备好</h2><div class="tour-files">'+template.files.map(name=>'<span>'+railIcon("report")+esc(name.split("/").at(-1))+'</span>').join("")+'</div><small>已附 '+template.source_links.length+' 条协会原文链接 · 使用原案例的模拟数据</small>';
+    form.querySelector(".create-actions").innerHTML='<span>体验副本独立保存，原项目保持不变。</span><button type="submit" class="button-primary">创建并进入工作台 →</button>';
+    root.querySelector(".create-intro").innerHTML='<h1>新建咨询项目</h1>'+coach();
+  }
+  function prefill(){
+    if(!guide||guide.paused||guide.id!==s.project?.id||!s.project.example_copy)return;
+    if(guide.step===3||guide.step===4){
+      root.querySelectorAll('[data-ledger-field="confirmed"],#pipeline-confirm,#ledger-all').forEach(el=>el.checked=true);
+      const scope=root.querySelector("#pipeline-scope");if(scope&&!scope.value)scope.value=guide.scope;
+    }
+    if(guide.step===6&&qaOpen){
+      const form=root.querySelector("#qa-create");
+      if(form&&!form.dataset.ready)form.closest("#team-create").open=true;
+      if(form&&!form.dataset.ready){
+        form.dataset.ready="true";form.elements.title.value="车型增量与口径确认";
+        form.querySelector('[value="manager"]').checked=true;
+        form.querySelector("fieldset").insertAdjacentHTML("beforebegin",'<label>体验留言<textarea name="sample" rows="2" maxlength="1000" required>请核实三年累计增量销量的依据，M03 是部分月数据，请保持单列。</textarea></label>');
+        form.querySelector(".button-primary").textContent="创建对话并留言";
       }
     }
+    const note=root.querySelector('#manager-review [name="note"]');
+    if(guide.step===8&&note&&!note.value)note.value="财务计算与部分月口径已核对，车型增量证据作为立项前条件。";
   }
+  async function visitStep(){
+    const g=guide;
+    if(!g?.id||s.project?.id!==g.id)return;
+    g.paused=false;
+    if(s.role!=="consultant"&&tourSteps[g.step][0]==="consultant"&&g.step<8)await enterRole("consultant");
+    if(guide!==g||s.project?.id!==g.id)return;
+    g.step=guideStep();saveTour();
+    const [role,view]=tourSteps[g.step];
+    if(s.role!==role)await enterRole(role);
+    if(guide!==g||s.project?.id!==g.id)return;
+    desk.board=view==="board";desk.full=false;desk.fromStart=true;desk.inspect=null;desk.preview=null;
+    if(view==="chat"){composeOpen=true;msgOpen=false;qaCreating=true;}
+    await goWorkspace(desk.board?"desk":view);
+    if(g!==guide)return;
+    prefill();
+    if(g.step===8)root.querySelector("#manager-review")?.scrollIntoView({block:"center"});
+
+  }
+  async function tourAction(kind){
+    if(tourBusy||!guide)return;
+    const g=guide;
+    if(kind==="pause"){
+      if(!g.id){leaveProject("home");return refreshProjectOverview();}
+      g.paused=true;saveTour();render();return;
+    }
+    tourBusy=true;
+    const lock=()=>root.querySelectorAll("[data-tour],.tour-start button").forEach(b=>b.disabled=true);
+    lock();
+    try{
+      if(kind==="resume"){await visitStep();return;}
+      if(!g.id){
+        const response=await api("/api/demo-project","POST",{role:"consultant"});
+        if(guide!==g)return;
+        g.id=response.project.id;g.step=1;g.scope=template.scope_note;saveTour();
+        await openProject(g.id,"consultant");return;
+      }
+      if(g.id!==s.project.id||!s.project.example_copy)return;
+      if(g.step===15){localStorage.removeItem(tourKey(g.id));guide=null;render();return;}
+      if(g.step!==guideStep()||s.role!==tourSteps[g.step][0]){await visitStep();return;}
+      const pid=g.id,role=s.role,n=g.step;
+      const post=(path,body={})=>api("/api/"+path,"POST",{...body,project_id:pid,role});
+      const r=s.pipeline,f=s.final_report;
+      await saved;
+      if(guide!==g)return;
+      if(n===3){
+        const result=await post("pipeline",{action:"confirm",revision:r.revision,facts:readLedger(),confirmed:root.querySelector("#pipeline-confirm").checked,code:r.code,scope_note:root.querySelector("#pipeline-scope").value});
+        if(guide===g)s.pipeline=result;
+      }
+      if(n===4){
+        if(root.querySelector("#pipeline-code").value!==r.code||root.querySelector("#pipeline-scope").value!==r.scope_note||!root.querySelector("#pipeline-confirm").checked)throw Error("修改过的内容需要重新核验。请暂停引导后执行计算与复核。");
+        const result=await post("demo-review",{revision:r.revision});if(guide===g)Object.assign(s,result);
+      }
+      if(n===6){
+        const form=root.querySelector("#qa-create"),data=new FormData(form);
+        if(!form.reportValidity())return;
+        if(!g.chat){
+          const {chat}=await post("project-qa",{action:"create",title:data.get("title"),participants:data.getAll("participants")});
+          g.chat=chat.id;saveTour();
+        }
+        await post("project-qa",{action:"message",chat_id:g.chat,question:data.get("sample")});
+        qaChatId=g.chat;
+      }
+      if(n===7)await post("research/submit-generated");
+      if(n===8){
+        const form=root.querySelector("#manager-review");
+        if(!form?.reportValidity())return;
+        await post("manager-review",{...Object.fromEntries(new FormData(form)),action:"approve",review_id:s.manager_review.id});
+      }
+      if(n===9)await post("committee-sales",{review_id:s.approved_report.id,sales_units:24000});
+      if(n===10){
+        if(root.querySelector("#committee-sales-units")?.valueAsNumber!==24000)throw Error("体验副本按 24,000 辆锁定。请恢复该数值，或暂停引导以使用自己的试算。");
+        await post("committee-confirm",{review_id:s.approved_report.id,sales_units:24000});
+      }
+      if(n===11)await post("final-export",{final_id:f.id,pages:await exportReportLayout(f)});
+      if(n===12)await post("final-send",{final_id:f.id});
+      if(n===13||n===14)await post("final-ack",{final_id:f.id});
+      if(guide!==g)return;
+      g.step++;saveTour();
+      if(n>=7)await openProject(pid,tourSteps[g.step][0]);
+      else await visitStep();
+    }catch(err){toast(err.message,true);}
+    finally{tourBusy=false;root.querySelectorAll("[data-tour],.tour-start button").forEach(b=>b.disabled=false);}
+  }
+  document.addEventListener("click",e=>{
+    const button=e.target.closest("[data-tour]");
+    if(button){e.preventDefault();e.stopImmediatePropagation();void tourAction(button.dataset.tour);}
+  },true);
 
   async function refreshProjectOverview() {
     const {projects,examples=null}=await api("/api/projects"+(s.role?"?role="+s.role:""));
@@ -895,13 +1078,13 @@
       '<div class="workflow-note"><div><strong>确认依据后生成</strong><span>自动识别资料，关键数据与公式由顾问确认</span></div><div><strong>随时沟通与送审</strong><span>建项即可沟通，复核后的报告进入经理审阅与委员会确认</span></div></div></div></main>';
     pendingFiles=[];
     pendingSourceLinks=[];
+    if(guide?.step===0&&template){root.querySelector("main").classList.add("tour-start");tourForm();}
   }
 
   function leaveProject(page) {
-    closeQuestions();
+    guide=null;closeQuestions();
     if(page==="home"&&s.page!=="home") expandedOverviewProjects.clear();
     if(s.role==="consultant")s.role=null;
-    if(s.role)demoProjects=null;
     s.project=null;
     s.page=page;
     s.historyVersion=null;
@@ -976,7 +1159,7 @@
     const report=shownReport();
     const sales=s.role==="consultant"&&resultTab==="images"?liveSalesForm(true):"";
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(sales)+
-      '<div class="result-wrap"><section class="result-content" id="result-content"></section><section class="result-exports">'+generatedDeliverables(false)+'</section></div></main>';
+      '<div class="result-wrap"><section class="result-content" id="result-content"></section><section class="result-exports"></section></div></main>';
     renderBaseContent();
   }
 
@@ -1003,10 +1186,17 @@
     else if(resultTab==="graph")html=pageHeading("资料关系图","选中一个节点，查看它采用了哪些依据、影响了哪些结果。")+sourceGraph();
     else if(resultTab==="sources")html=pageHeading("原始资料","查看完整原件、原始链接和资料出处。")+'<form id="search-form" class="source-search"><label for="project-search">在本项目中查找</label><div><input id="project-search" name="query" required placeholder="输入关键词、证据编号或数据"><button class="button-secondary">查找依据</button></div></form>'+baseSources();
     else if(resultTab==="comments")html=baseInbox();
-    content.innerHTML=html;
+    const withTabs=["images","reasoning","graph","sources","ledger","code","files","history","project-work","edit"].includes(resultTab);
+    content.innerHTML=(withTabs?displayNavigation():"")+html;
+    const current=content.querySelector('.show-tabs [aria-current="page"]');
+    if(current)current.parentElement.scrollLeft=Math.max(0,current.offsetLeft-current.parentElement.clientWidth+current.offsetWidth+18);
     if(resultTab==="images"&&(report.assessment||general))showReportImages(report);
+    if(guide?.step===5&&!guide.paused&&resultTab==="images")content.querySelector(".show-tabs")?.insertAdjacentHTML("afterend",pipelineCheckMarkup());
+    prefill();
     if(s.project.demo_archive)content.querySelectorAll("form:not(#search-form),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
-    root.querySelector(".result-exports").hidden=s.role!=="consultant"||!["images","sources","reasoning","graph"].includes(resultTab)||!!s.final_report;
+    const downloads=root.querySelector(".result-exports");
+    downloads.hidden=resultTab!=="images"||!reviewReady();
+    downloads.innerHTML=downloads.hidden?"":reportDownloads();
     highlightResult();showInlineComment();prepareContentAnchors();
     root.querySelectorAll("[data-workspace-view]").forEach(b=>{
       if(b.classList.contains("rail-destination")){b.classList.toggle("current",b.dataset.workspaceView===activeWorkspaceView());b.setAttribute("aria-current",b.dataset.workspaceView===activeWorkspaceView()?"page":"false");}
@@ -1017,7 +1207,7 @@
     return '<button type="button" class="view-disclosure" data-action="'+action+'" aria-controls="'+id+'" aria-expanded="'+!collapsed+'">'+(collapsed?"展开":"收起")+label+'</button>';
   }
 
-  function displayNavigation() {
+  function legacyDisplayNavigation() {
     const label=displayTabs.find(([id])=>id===resultTab)?.[1]||"";
     return '<div class="display-navigation"><nav id="display-navigation" class="result-subtabs" aria-label="项目展示内容" '+(displayCollapsed?"hidden":"")+'>'+resultTabs(displayTabs,resultTab)+'</nav>'+
       (displayCollapsed?'<span class="view-current">'+esc(label)+'</span>':'')+disclosure("toggle-display-nav","展示导航",displayCollapsed,"display-navigation")+'</div>';
@@ -1066,11 +1256,11 @@
     const content=root.querySelector("#qa-workspace");
     if(!content) return;
     const chat=currentChat();
-    const creating=true?'<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：确认本次分析范围"></label>'+
-      '<fieldset><legend>可以参与对话的角色</legend>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
-      '</fieldset><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>':"";
+    const creating='<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：确认本次分析范围"></label>'+
+      '<fieldset><legend>谁能看到这段对话？</legend><p class="audience-hint">默认仅自己可见。勾选同事后，参与者可共同提问并看到助手答复。</p>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
+      '</fieldset><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
     const messages=chat?.messages.map(({role,text,answer,forwarded_from},index)=>'<article class="qa-turn'+(questionUnread(chat,index)?' qa-unread-reply':'')+'"><div class="qa-question"><small>'+esc(roles[role]?.[0]||role)+'</small><p>'+esc(text)+'</p><button class="text-button" data-qa-forward="'+index+'">转发</button>'+(forwarded_from?'<small>转发自 '+esc(roles[forwarded_from.role]?.[0]||forwarded_from.role)+' · '+esc(forwarded_from.created_at)+'</small>':'')+'</div>'+
-      (answer?'<div class="qa-answer"><header><strong>AI 答复</strong><small>'+esc(answer.basis)+'</small></header>'+
+      (answer?'<div class="qa-answer"><header><strong>项目助手答复</strong><small>'+esc(answer.basis)+'</small></header>'+
       [...new Set(answer.blocks)].map(paragraph=>'<p>'+esc(paragraph)+'</p>').join("")+
       (answer.references.length?'<details class="qa-references"><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':'')+
       '</div>':'')+'</article>').join("")||"";
@@ -1078,8 +1268,8 @@
     const thread=chat?'<div class="qa-thread">'+
 
       (messages||'<p class="empty-note">对话已创建，可以提问或给参与者留言。</p>')+
-      '<form id="project-qa-form" class="qa-form"><label for="qa-question">输入问题或留言</label><textarea id="qa-question" name="question" rows="3" maxlength="1000" required>'+esc(qaDrafts.get(qaDraftKey(chat))||"")+'</textarea>'+
-      '<div><button class="button-primary" value="ask" '+(busy?"disabled":"")+'>询问 AI</button><button class="button-secondary" value="message" '+(busy?"disabled":"")+'>发送给参与者</button>'+
+      '<form id="project-qa-form" class="qa-form"><label for="qa-question">'+(chat.participants.length===1?"仅自己可见":"共同查看 · "+chat.participants.map(k=>roles[k][0]).join("、"))+'</label><textarea id="qa-question" name="question" rows="3" maxlength="1000" required>'+esc(qaDrafts.get(qaDraftKey(chat))||"")+'</textarea>'+
+      '<div><button class="button-primary" value="ask" '+(busy?"disabled":"")+'>询问项目助手</button><button class="button-secondary" value="message" '+(busy?"disabled":"")+'>发送给参与者</button>'+
       '<span id="qa-status" role="status">'+(busy?"正在处理…":"")+'</span></div></form></div>':"";
     const conversations=qaChats.map(item=>{
       const id="qa-conversation-"+esc(item.id);
@@ -1090,13 +1280,14 @@
         '<span class="qa-toggle-label" aria-hidden="true">'+(expanded?"收起":"展开")+'</span></button>'+(questionUnread(item)?'<button class="read-link" data-read-thread="'+esc(item.id)+'">标为已读</button>':'')+'</h2>'+
         '<div id="'+id+'" '+(expanded?"":"hidden")+'>'+(expanded?thread:"")+'</div></section>';
     }).join("");
-    const model=qaModel?.configured?"AI 模型 · "+qaModel.model:qaModel?"连接模型后可询问项目助手，团队消息始终可用。":"";
+    const model=qaModel?.configured?"项目助手 · "+qaModel.model+" · 按参与者共同可见的项目资料回答":qaModel?"连接模型后可询问项目助手，团队消息始终可用。":"";
     const newForm=content.querySelector("#team-create");
     content.innerHTML='<header class="qa-page-head"><div><h1>项目沟通</h1><p id="qa-model-status">'+esc(model)+'</p></div><div class="chat-actions"><button class="read-link" data-action="read-all" '+(unreadAll()?"":"hidden")+'>✓ 全部标为已读</button>'+(s.role==="consultant"&&!s.project.demo_archive?'<button class="text-button" data-action="configure-qa">项目 API</button>':'')+'</div></header><p class="qa-error" role="status">'+esc(qaError)+'</p>'+
       '<details id="team-msg" class="team-box" '+(msgOpen?"open":"")+'><summary>消息 '+chatBadge()+'</summary><div class="qa-conversations">'+(conversations||'<p class="empty-note">还没有项目对话。</p>')+'</div><div class="request-list">'+requestGroups(visibleRequests())+'</div></details>'+
-      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+(s.project.demo_archive?'<p>归档示例只读。</p>':'<h3>选择参与者</h3>'+creating+'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
+      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+(s.project.demo_archive?'<p>归档示例只读。</p>':'<h3>与项目助手或同事交流</h3>'+creating+'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
     if(s.project.demo_archive)content.querySelectorAll("form,[data-forward],[data-qa-forward]").forEach(n=>n.remove());
     if(newForm&&composeOpen&&qaCreating)content.querySelector("#team-create").replaceWith(newForm);
+    prefill();
   }
 
   function apiFields(model={}){
@@ -1164,6 +1355,7 @@
     event.preventDefault();
     const form=event.target;
     const creating=form.id==="qa-create";
+    if(creating&&guide?.step===6&&!guide.paused)return tourAction("next");
     const chat=currentChat();
     const formData=new FormData(form);
     const id=s.project.id, role=s.role;
@@ -1206,24 +1398,71 @@
     }
   }
 
-  async function assistantChat(){
-    const id=s.project.id,role=s.role;
-    const query=new URLSearchParams({project:id,role});
-    const listing=await api("/api/project-qa/chats?"+query);
-    if(s.project?.id!==id||s.role!==role)return;
-    const chat=listing.chats.find(c=>c.title==="项目助手"&&c.participants.length===1)||
-      (await api("/api/project-qa","POST",{action:"create",title:"项目助手",participants:[role]})).chat;
-    if(s.project?.id!==id||s.role!==role)return;
-    openQuestions();msgOpen=true;qaChatId=chat.id;
-    await refreshQuestions();
-    if(s.project?.id===id&&s.role===role&&qaOpen){renderQuestionContent();root.querySelector("#qa-question")?.focus();}
+  const assistantDraft=new Map(),agentPending=new Set();
+  function assistantChat(){
+    if(document.querySelector("#agent-panel"))return;
+    const pid=s.project.id,role=s.role,key=pid+":"+role;
+    const scope=role==="consultant"?"可参考原件、白板、核验和审阅记录":!reviewReady()?"当前可参考项目进度和已参与的沟通":role==="manager"?"可参考送审稿、依据和审阅记录":"可参考批准稿、决策依据和交付记录";
+    const panel=document.createElement("dialog");
+    panel.id="agent-panel";
+    panel.setAttribute("aria-labelledby","agent-heading");
+    const prompts=role==="consultant"?["有哪些数据还要核对？","结论是怎么得出的？"]:!reviewReady()?["当前进度如何？","我有哪些待办？"]:role==="manager"?["哪些结论还缺证据？","梳理关键假设和风险"]:["最终建议是什么？","哪些条件会改变结论？"];
+    panel.innerHTML='<header><div><h2 id="agent-heading">'+railIcon("agent")+'项目助手</h2><small>'+esc(s.project.title)+'</small></div><button type="button" aria-label="关闭项目助手">×</button></header>'+
+      '<div class="agent-log" aria-live="polite"></div><form id="private-ask"><div>'+prompts.map(q=>'<button type="button" class="agent-prompt">'+q+'</button>').join("")+'</div><textarea required rows="3" maxlength="1000" aria-label="询问项目助手" placeholder="关于这个项目，你想了解什么？"></textarea>'+
+      '<footer><small>仅当前身份可见 · '+esc(roles[role][0])+'</small><button class="button-primary">提问 ↑</button></footer></form>';
+    document.body.append(panel);
+    const log=panel.querySelector(".agent-log"),form=panel.querySelector("form"),input=form.querySelector("textarea"),send=form.querySelector(".button-primary");
+    input.value=assistantDraft.get(key)||"";
+    input.oninput=()=>assistantDraft.set(key,input.value);
+    panel.onclose=()=>panel.remove();
+    panel.onclick=e=>{
+      if(e.target.closest("header>button,[data-qa-node],[data-qa-comment],[data-result-tab]"))panel.close();
+      if(e.target.classList.contains("agent-prompt")){input.value=e.target.textContent;input.oninput();input.focus();}
+      if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close();
+    };
+    const current=shownReport(),assessment=current?.assessment;
+    const summary=assessment?.sales_units!=null?fmt(assessment.sales_units)+" 辆 · "+cash(assessment.net_contribution_yuan)+" · "+assessment.recommendation:
+      current?.data?.report_sections?.[0]?.body||current?.data?.question||"当前还没有收到可审阅的报告。";
+    const label=s.final_report?"委员会确认稿":role==="manager"?"顾问送审稿":role==="committee"?"经理批准稿":"当前工作稿";
+    const preview='<div class="agent-brief"><small>'+esc(label)+'</small><p>'+esc(summary)+'</p></div>';
+    function display(messages){
+      log.innerHTML=preview+'<p class="agent-context">'+scope+'。回答会列出引用的项目依据。'+(s.project?.demo_archive?"只读归档不保存新提问。":"")+'</p>'+
+        messages.map(({text,answer})=>'<p class="agent-q">'+esc(text)+'</p><article><b>项目助手</b>'+[...new Set(answer.blocks)].map(b=>'<p>'+esc(b)+'</p>').join("")+
+          (answer.references?.length?'<details><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':"")+'</article>').join("");
+      if(agentPending.has(key))log.insertAdjacentHTML("beforeend",'<p>正在核对项目依据…</p>');
+      log.scrollTop=log.scrollHeight;
+    }
+    let messages=[],loaded=false;
+    function error(err){const p=document.createElement("p");p.className="qa-error";p.textContent=err.message;log.append(p);log.scrollTop=log.scrollHeight;}
+    const refresh=async()=>{
+      const result=await api("/api/assistant?"+new URLSearchParams({project:pid,role}));
+      messages=result.messages;loaded=true;display(messages);send.disabled=agentPending.has(key);
+    };
+    panel.showModal();input.focus();send.disabled=true;
+    refresh().catch(error);
+    input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}};
+    form.onsubmit=async e=>{
+      e.preventDefault();const question=input.value.trim();
+      if(!question||agentPending.has(key)||!loaded)return;
+      agentPending.add(key);send.disabled=input.disabled=true;display(messages);
+      try{
+        const result=await api("/api/project-qa","POST",{action:"assistant",project_id:pid,role,question});
+        messages.push(result.message);input.value="";assistantDraft.delete(key);
+      }catch(err){agentPending.delete(key);display(messages);error(err);return;}
+      finally{
+        agentPending.delete(key);send.disabled=input.disabled=false;input.focus();
+        if(!panel.open)document.querySelector("#agent-panel")?.dispatchEvent(new Event("agent-update"));
+      }
+      display(messages);
+    };
+    panel.addEventListener("agent-update",()=>refresh().catch(error));
   }
   function openQuestions() {
     if(qaOpen){renderQuestionContent();return;}
     qaChats=[];
     qaChatId=null;
     qaModel=null;
-    qaOpen=true;msgOpen=true;
+    qaOpen=true;msgOpen=!(guide?.step===6&&!guide.paused);
     render();
     window.scrollTo(0,0);
     void refreshQuestions().catch(error=>toast(error.message,true));
@@ -2006,7 +2245,7 @@
     const nodes=report.nodes||[];
     const label={pending:"待审阅",returned:"已退回顾问",approved:"已批准"}[review.status];
     const actions=review.status==="pending"?'<form id="manager-review" data-review="'+esc(review.id)+'">'+(a?'<div class="edit-grid"><label>批准稿的立项建议<input name="recommendation" maxlength="22" value="'+esc(a.recommendation)+'"></label><label>批准稿的成立条件<textarea name="condition" maxlength="120" rows="3">'+esc(a.condition)+'</textarea></label></div>':'')+'<label>审阅说明<textarea name="note" maxlength="1200" placeholder="退回时请写明要修改的结论、证据或推导"></textarea></label><div class="review-links"><button class="button-primary" name="action" value="approve">批准并提供给委员会</button><button class="button-secondary" name="action" value="return">退回顾问修改</button></div></form>':'';
-    const views=(a||generalProject(report))?'<nav class="result-subtabs" aria-label="汇报内容"><button type="button" data-manager-tab="images" aria-pressed="'+(managerTab==="images")+'">报告图片</button><button type="button" data-manager-tab="reasoning" aria-pressed="'+(managerTab==="reasoning")+'">推导过程</button></nav><div id="manager-content">'+(managerTab==="images"?reportImageViewer()+(s.final_report?"":reviewLinks(review,"submitted")):baseReasoning(nodes))+'</div>':"";
+    const views=(a||generalProject(report))?displayNavigation(managerTab==="images"?"report":"reasoning")+'<div id="manager-content">'+(managerTab==="images"?reportImageViewer()+(s.final_report?"":reviewLinks(review,"submitted")):baseReasoning(nodes))+'</div>':"";
     const extras=!s.final_report&&(review.results?.length||review.process?.length)?'<details class="consultant-history"><summary>顾问随附文件</summary>'+reviewFiles(review.results,"result")+reviewFiles(review.process,"process")+'</details>':"";
     return title+panel(s.final_report?"委员会确认成果":"顾问提交的成果",s.final_report?"最终稿已锁定":label+" · "+esc(review.submitted_at),views+extras)+
       (s.final_report?"":panel("审阅决定","",actions+(review.note?'<p>'+esc(review.note)+'</p>':'')));
@@ -2030,7 +2269,7 @@
 
   function committeeDetails() {
     const report=s.final_report||s.committee_report||s.approved_report;
-    const views=report?.data&&report.assessment?'<nav class="result-subtabs" aria-label="详细展示内容"><button type="button" data-committee-tab="images" aria-pressed="'+(committeeTab==="images")+'">报告图片</button><button type="button" data-committee-tab="reasoning" aria-pressed="'+(committeeTab==="reasoning")+'">推导过程</button></nav><div id="committee-detail-content">'+(committeeTab==="images"?reportImageViewer():baseReasoning(report.nodes||[],false))+'</div>':'';
+    const views=report?.data&&report.assessment?displayNavigation(committeeTab==="images"?"report":"reasoning")+'<div id="committee-detail-content">'+(committeeTab==="images"?reportImageViewer():baseReasoning(report.nodes||[],false))+'</div>':'';
     const files=s.final_report?"":reviewFiles(report?.results,"result");
     return views+files;
   }
@@ -2194,11 +2433,13 @@
     const committee=s.role==="committee";
     const reviewRole=committee||s.role==="manager";
     const actions="";
-    const content=reviewRole&&s.section==="comments"?pageHeading("项目沟通","")+requestWorkspace():workBody();
+    const content=reviewRole&&s.section==="comments"?pageHeading("项目沟通","")+requestWorkspace():
+      (s.role==="consultant"&&["strategy","dependencies"].includes(s.section)?displayNavigation():"")+workBody();
     const banner=s.historyVersion?'<div class="version-banner">正在查看 '+esc(s.historyVersion.label)+' · 历史内容只读<button class="text-button" data-action="latest">回到当前版本</button></div>':'';
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(actions)+
       '<div class="result-wrap role-workspace'+(committee?' committee-view':'')+'">'+""+
       '<div id="content-body">'+banner+content+(s.role==="manager"&&s.final_report&&s.section==="summary"?finalPanel():"")+'</div></div></main>';
+    prefill();
     if(committee){if(generalProject(s.approved_report||s)){if(root.querySelector("#report-picture"))showReportImages(shownReport());}else refreshCommitteeDetails();}
     if(root.querySelector("#manager-content #report-picture")) showReportImages(s.final_report||s.manager_review);
     highlightResult();
@@ -2383,15 +2624,16 @@
     openRequestId=null;
     const response=await api("/api/project?id="+encodeURIComponent(id)+"&role="+role);
     Object.assign(s,response,{role,historyVersion:null,section:"summary",committee_report:response.committee_report||null});
-    resetDesk();
+    resetDesk();restoreTour(id);
     s.page=s.final_report?.completed_at?"archive":role==="consultant"?(s.manager_review?"base":"desk"):"work";
     resultTab="todo";managerTab="images";committeeTab="images";committeeUnits=null;committeeDetailsOpen=false;
-    if(role==="consultant"&&s.final_report?.completed_at){s.page="base";resultTab="journey";}
+    if(s.final_report?.completed_at){s.page="base";resultTab=role==="consultant"?"journey":"images";}
     void refreshQuestions().catch(()=>{});
     openCommentId=null; salesNeedsRefresh=false;
     imageIndex=0;
     s.activeNode="";
     history.replaceState(null,"","?project="+encodeURIComponent(id)+"&identity="+role);
+    if(guide&&!guide.paused)return visitStep();
     render();
     if(s.pipeline?.job?.status==="running")pipelineTimer=setTimeout(()=>refreshPipeline(false).catch(error=>toast(error.message,true)),1000);
     window.scrollTo(0,0);
@@ -2449,6 +2691,7 @@
 
   async function createProject(event) {
     event.preventDefault();
+    if(guide?.step===0)return tourAction("next");
     const form=event.target;
     const status=form.querySelector("#create-status");
     const button=form.querySelector('[type="submit"]');
@@ -2755,20 +2998,20 @@
   function activeWorkspaceView(){
     if(qaOpen)return "chat";
     if(s.page==="desk")return "desk";
-    if(s.page==="work")return ({results:"history",submissions:"files",strategy:"strategy",analysis:"code",research:"data",method:"graph",dependencies:"graph",materials:"sources",comments:"messages"})[s.section]||"overview";
-    return ({journey:"journey",todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
+    if(s.page==="work")return ({results:"history",submissions:"files",strategy:"strategy",analysis:"code",research:"data",method:"graph",dependencies:"dependencies",materials:"sources",comments:"messages"})[s.section]||"overview";
+    return ({"project-work":"tools",journey:"journey",todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
   }
   async function goWorkspace(view){
     await saved;
     if(s.historyVersion){Object.assign(s,await api("/api/project?id="+encodeURIComponent(s.project.id)+"&role="+s.role));}
     closeQuestions();
     if(s.role!=="consultant"&&(!reviewReady()&&view!=="chat"||!["chat","overview","report","graph","sources","files","history","reasoning"].includes(view)))view="overview";
-    if(s.role!=="consultant"&&view!=="overview"&&view!=="chat")desk.review=true;
+    openCommentId=null;
     if(view==="desk"&&s.role==="consultant"){s.page="desk";s.historyVersion=null;render();window.scrollTo(0,0);return;}
-    if(view==="tools"){s.page="base";resultTab="project-work";render();return;}
+    if(view==="tools"){s.page="base";resultTab="project-work";render();window.scrollTo(0,0);return;}
     pipelineEditing=false;
     s.historyVersion=null;
-    if(view==="chat"){openQuestions();return;}
+    if(view==="chat"){if(guide?.step===6&&!guide.paused){composeOpen=true;qaCreating=true;}openQuestions();return;}
     if(view==="messages"){s.page=s.role==="consultant"?"base":"work";s.section="comments";resultTab="todo";render();return;}
     const role=s.role||"consultant";
     s.role=role;
@@ -2930,7 +3173,7 @@
     return pageHeading(s.final_report?"已确认的咨询成果":"决策摘要","先看建议与成立条件，需要时展开依据。")+
       '<article class="committee-summary">'+sections.slice(0,2).map((item,i)=>'<section class="annotatable" data-node="'+(i?'input':'recommendation')+'"><small>'+esc(item.title)+'</small><'+(i?'p':'h2')+'>'+esc(item.body)+'</'+(i?'p':'h2')+'></section>').join("")+'</article>'+
       (!s.final_report&&s.progress?.stage==="approved"?'<button class="button-primary" data-action="committee-confirm">确认并锁定成果</button>':'')+
-      '<details class="committee-details"><summary>查看完整报告与依据</summary>'+reportImageViewer()+
+      '<details class="committee-details"><summary>查看完整报告与依据</summary>'+displayNavigation("report")+reportImageViewer()+
       baseReasoning(report.nodes||[],false)+'</details>'+(s.final_report?finalPanel():"");
   }
   function drawGeneralImage(index,report,exportLayout){
@@ -3200,6 +3443,7 @@
       return;
     }
     const open=event.target.closest("[data-open]");
+    if(open?.dataset.sample)return void openProject(open.dataset.open,open.dataset.sample==="journey"?"consultant":s.role||"consultant").then(()=>goWorkspace(open.dataset.sample)).catch(error=>toast(error.message,true));
     if(open) return void openProject(open.dataset.open).catch(error=>toast(error.message,true));
     const share=event.target.closest("[data-share-role]");
     if(share)return void shareInvite(share.dataset.shareRole);
@@ -3317,7 +3561,7 @@
     if(kind==="toggle-display-nav"){
       displayCollapsed=!displayCollapsed;
       localStorage.setItem("fieldnote-display-nav",displayCollapsed?"closed":"open");
-      root.querySelector(".display-navigation").outerHTML=displayNavigation();
+      root.querySelector(".display-navigation").outerHTML=legacyDisplayNavigation();
       root.querySelector('[data-action="toggle-display-nav"]')?.focus({preventScroll:true});
       return;
     }
