@@ -76,6 +76,8 @@ class DeferredThread:
     def start(self):tasks.append((self.target,self.args,self.kwargs))
 
 project_pipeline.threading=types.SimpleNamespace(Thread=DeferredThread)
+import completed_cleanup
+completed_cleanup.apply(app.DATA_DIR,app.ROOT)
 app.initialise()
 original_model_status=model_qa.model_status
 def browser_model_status(pid=None):

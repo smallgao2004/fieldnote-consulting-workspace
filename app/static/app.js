@@ -212,7 +212,7 @@
   }
 
   function hasFinalNotice() {
-    return s.role==="consultant"&&!!s.final_report&&!localStorage.getItem(finalNoticeKey());
+    return s.role==="consultant"&&!!s.final_report&&!s.final_report.completed_at&&!localStorage.getItem(finalNoticeKey());
   }
 
   function panel(title,note,body,actions="") {
@@ -833,7 +833,7 @@
     const options=Object.entries(roles).map(([key,role])=>'<option value="'+key+'" '+(key===s.role?"selected":"")+'>'+role[0]+'</option>').join("");
     const delivery="";
     return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="workspace-back">← 返回上一步</button><strong title="'+esc(visibleProjectTitle())+'">'+esc(visibleProjectTitle())+'</strong></div><div class="project-primary-tools">'+
-      deliveryAction()+'<button type="button" data-workspace-view="annotations">批注'+unreadBadge(s.comments.filter(c=>!c.confirmed_at&&!c.resolved).length)+'</button><button type="button" data-action="configure-qa">项目 API</button><button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
+      deliveryAction()+'<button type="button" data-workspace-view="annotations">批注'+'<span data-annotation-badge>'+unreadBadge(actionableComments().length)+'</span>'+'</button><button type="button" data-action="configure-qa">项目 API</button><button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
       '<label class="project-identity" for="review-role">身份<select id="review-role">'+options+'</select></label></div></div>'+
       '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div>'+coach()+'</header>';
   }
@@ -2377,7 +2377,7 @@
   }
 
   function isUnread(item) {
-    if(item.confirmed_at||item.resolved||!s.role||![item.role,requestRecipient(item)].includes(s.role)) return false;
+    if(item.confirmed_at||item.resolved||requestStatus(item)==="confirmation"||!s.role||![item.role,requestRecipient(item)].includes(s.role)) return false;
     return incomingRevision(item)>Number(localStorage.getItem(readRequestKey(item))??-1);
   }
 
@@ -2389,8 +2389,8 @@
     return s.comments.filter(item=>{
       if(item.resolved||item.confirmed_at)return false;
       const recipient=requestRecipient(item)||"consultant",status=requestStatus(item);
-      if(recipient===item.role)return s.role===recipient;
-      return status==="confirmation"?s.role===item.role:s.role===recipient;
+      if(status==="confirmation")return false;
+      return s.role===recipient;
     });
   }
   function todoMessageCount(){
@@ -2408,6 +2408,7 @@
     if(all)all.hidden=!unreadAll();
     root.querySelectorAll("[data-team-count]").forEach(badge=>badge.innerHTML=unreadAll());
     root.querySelectorAll("[data-todo-badge]").forEach(badge=>badge.innerHTML=todoBadge());
+    root.querySelectorAll("[data-annotation-badge]").forEach(badge=>badge.innerHTML=unreadBadge(actionableComments().length));
     root.querySelectorAll("[data-request-inbox]").forEach(badge=>badge.innerHTML=requestInboxBadge());
     root.querySelectorAll("[data-qa-inbox]").forEach(badge=>badge.innerHTML=questionInboxBadge());
   }

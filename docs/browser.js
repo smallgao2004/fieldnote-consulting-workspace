@@ -81,6 +81,23 @@
     });
   }
   const allStoredAnnotations=()=>annotationStore('readonly',store=>store.getAll());
+  const exampleCleanup=(async()=>{
+    const key='fieldnote-completed-showcase-clean-v1';
+    const clean=async()=>{
+      if(localStorage.getItem(key))return;
+      const records=await allStoredAnnotations();
+      for(const entry of records){
+        if(entry.body?.project_id==='demo-completed')await removeAnnotation(entry.id);
+      }
+      for(const name of Object.keys(localStorage)){
+        if(name.startsWith('fieldnote-qa-read:demo-completed:')||
+           name.startsWith('fieldnote-read:demo-completed:')||
+           name.startsWith('fieldnote-final-read:demo-completed:'))localStorage.removeItem(name);
+      }
+      localStorage.setItem(key,'done');
+    };
+    if(navigator.locks)await navigator.locks.request(key,clean);else await clean();
+  })();
   const pendingAnnotations=async()=>(await allStoredAnnotations()).filter(entry=>!entry.saved);
   const putAnnotation=entry=>annotationStore('readwrite',store=>store.put(entry));
   const removeAnnotation=id=>annotationStore('readwrite',store=>store.delete(id));
@@ -147,6 +164,7 @@
   async function flushAnnotations(){
     if(annotationFlush)return annotationFlush;
     annotationFlush=(async()=>{
+      await exampleCleanup;
       let failure='';
       for(const entry of await pendingAnnotations()){
         try{
@@ -187,6 +205,7 @@
   };
   window.fetch=async(input,init={})=>{
     const path=apiPath(input);if(!path)return nativeFetch(input,init);
+    await exampleCleanup;
     const headers=Object.fromEntries(new Headers(init.headers||(input instanceof Request?input.headers:{})));
     const method=(init.method||(input instanceof Request?input.method:"GET")).toUpperCase();
     let body=init.body;
