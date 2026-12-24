@@ -74,6 +74,8 @@ function receive(message,port){
       }
       await sync();
       port.postMessage({type:"result",id,result});
+      if(type==="request"&&message.method==="POST"&&result.status<400)
+        broadcast({type:"workspace-changed",path:message.path});
       if(type==="request"){
         while(runtime.runPython("bool(tasks)")){
           status("正在分析项目资料");

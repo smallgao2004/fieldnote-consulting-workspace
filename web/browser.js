@@ -44,6 +44,9 @@
       window.dispatchEvent(new Event("focus"));
       return;
     }
+    if(m.type==="workspace-changed"||m.type==="updated"){
+      window.dispatchEvent(new CustomEvent('fieldnote-workspace-changed',{detail:{path:m.path||''}}));return;
+    }
     if(m.type==="result"){
       const pending=waiting.get(m.id);if(!pending)return;
       waiting.delete(m.id);

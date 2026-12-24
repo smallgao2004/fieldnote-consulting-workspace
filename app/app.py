@@ -496,7 +496,8 @@ def request_recipient(comment: dict) -> str | None:
 
 
 def requests_for(comments: list, role: str) -> list:
-    return [item for item in comments if request_recipient(item) and role in (item["role"], request_recipient(item))]
+    return [{key:value for key,value in item.items() if role=='consultant' or key not in ('ai_thread','ai_proposal')}
+            for item in comments if request_recipient(item) and role in (item["role"], request_recipient(item))]
 
 
 def project_progress(project: dict) -> dict:
@@ -1107,6 +1108,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not project:
                     return self.json_reply({"error": "项目不存在。"}, 404)
                 return self.json_reply({"progress": project_progress(project), "final_report": project.get("final_report"), "review_id":(project.get("manager_review") or {}).get("id"),"approval_id":(project.get("approved_report") or {}).get("id")})
+        if path.path == "/api/comment-ai":
+            import annotation_ai
+            return annotation_ai.handle(__import__(__name__),self,
+                dict(project_id=query.get('project',[''])[0],comment_id=query.get('comment',[''])[0],role=query.get('role',[''])[0]),get=True)
         if path.path == "/api/comment-origin":
             with STATE_LOCK:
                 p=PROJECTS.get(query.get("project",[""])[0])
@@ -1341,6 +1346,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pipeline":
             import project_pipeline
             return project_pipeline.handle(__import__(__name__),self,self.read_body())
+        if path == "/api/comment-ai":
+            import annotation_ai
+            return annotation_ai.handle(__import__(__name__),self,self.read_body())
         if path == "/api/project-qa/settings":
             origin = self.headers.get("Origin")
             host = self.headers.get("Host")

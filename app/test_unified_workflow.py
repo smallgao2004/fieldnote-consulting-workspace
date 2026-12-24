@@ -442,6 +442,64 @@ class UnifiedWorkflow(unittest.TestCase):
         finally:
             app.PROJECTS.pop(pid,None)
 
+    def test_annotation_ai_conversation_apply_and_private_history(self):
+        import local_models
+        p=self.verified(self.call('/api/projects',dict(title='批注修订项目',question='整理访谈范围。')))
+        pid=p['project']['id']
+        quote=p['data']['report_sections'][0]['body']
+        comment=self.call('/api/comments',dict(project_id=pid,role='manager',text='把这句话改得更直接。',
+            selected_text=quote,section='images',workspace_view='report',target_id='recommendation',report_page=0))['comment']
+        cid=comment['id']
+        cfg=[('https://example.invalid/v1','writer','test-key'),('https://example.invalid/v1','reviewer','test-key')]
+        seen=[]
+        def infer(index,system,payload,schema=None,limit=650):
+            if 'answer' in schema['required']:
+                seen.append(payload)
+                return dict(answer='已对照批注，建议先写具体核对行动。',replacement='先核对访谈范围，再形成建议。',section_index=0)
+            return self.model(index,system,payload,schema,limit)
+        def call(action='ask',role='consultant',**kw):
+            return self.call('/api/comment-ai',dict(project_id=pid,comment_id=cid,role=role,action=action,**kw))
+        with self.assertRaises(HTTPError):call(role='manager',text='不能代顾问处理')
+        with patch.object(local_models,'configs',return_value=cfg),patch.object(pipeline,'configs',return_value=cfg),patch.object(pipeline,'infer',side_effect=infer),patch.object(local_models,'infer',side_effect=infer):
+            first=call(text='先突出需要核对的范围。')
+            self.assertTrue(first['can_apply'])
+            followup=call(text='用更简洁的措辞。')
+            self.assertEqual(len(followup['messages']),4)
+            self.assertEqual(seen[-1]['已有处理对话'][0]['text'],'先突出需要核对的范围。')
+            manager=self.call('/api/requests?project='+pid+'&role=manager')['comments'][0]
+            self.assertNotIn('ai_thread',manager)
+            self.assertNotIn('ai_proposal',manager)
+            call('apply')
+            for _ in range(100):
+                time.sleep(.03)
+                info=self.call('/api/comment-ai?project='+pid+'&comment='+cid+'&role=consultant')
+                if info['proposal']['status']!='running':break
+            self.assertEqual(info['proposal']['status'],'applied',info)
+        updated=self.call('/api/project?id='+pid)
+        self.assertEqual(updated['data']['report_sections'][0]['body'],'先核对访谈范围，再形成建议。')
+        self.assertTrue(updated['data']['review_record']['ok'])
+        self.assertFalse(next(c for c in updated['comments'] if c['id']==cid)['resolved'])
+        self.assertTrue(next(c for c in updated['comments'] if c['id']==cid)['reply'])
+
+    def test_annotation_ai_signed_case_only_proposes_and_reply_keeps_report_unchanged(self):
+        import local_models
+        app.load_demo_archive()
+        pid=app.DEMO_ARCHIVE_ID
+        before=deepcopy(app.PROJECTS[pid]['final_report'])
+        try:
+            c=self.call('/api/comments',dict(project_id=pid,role='committee',text='补充解释这个结论。',selected_text='暂缓立项',section='images',workspace_view='report'))['comment']
+            cfg=[('https://example.invalid/v1','writer','key')]
+            with patch.object(local_models,'configs',return_value=cfg),patch.object(local_models,'infer',return_value=dict(answer='建议补充对应的销量和盈亏条件。',replacement='暂缓立项',section_index=0)):
+                info=self.call('/api/comment-ai',dict(project_id=pid,comment_id=c['id'],role='consultant',action='ask',text='先说明边界。'))
+            self.assertTrue(info['signed'])
+            self.assertFalse(info['can_apply'])
+            with self.assertRaises(HTTPError):self.call('/api/comment-ai',dict(project_id=pid,comment_id=c['id'],role='consultant',action='apply'))
+            self.call('/api/comment-ai',dict(project_id=pid,comment_id=c['id'],role='consultant',action='reply'))
+            self.assertEqual(app.PROJECTS[pid]['final_report'],before)
+            self.assertTrue(next(x for x in app.PROJECTS[pid]['comments'] if x['id']==c['id'])['reply'])
+        finally:
+            app.PROJECTS.pop(pid,None)
+
     def test_project_model_scope(self):
         import local_models,model_qa
         from concurrent.futures import ThreadPoolExecutor

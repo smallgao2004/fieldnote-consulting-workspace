@@ -389,7 +389,7 @@
   function deskPage(){
     const w=s.workbench,notes=pendingNotes();
     const mode=(k,title)=>'<option value="'+k+'" '+(desk.mode===k?"selected":"")+'>'+title+'</option>';
-    const pending=desk.notes&&notes.length?'<div class="desk-notes">'+notes.map(c=>commentCard(c)+'<button data-locate-comment="'+esc(c.id)+'">回到原文</button>').join("")+'</div>':"";
+    const pending=desk.notes&&notes.length?'<div class="desk-notes">'+notes.map(annotationRow).join("")+'</div>':"";
     const turns=turnMarkup(w.turns);
     const running=s.pipeline?.job?.status==="running";
     const intro=s.final_report&&!turns?journey():'<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
@@ -726,13 +726,19 @@
     if(s.role==="consultant")return !s.final_report.exported_at?'<button class="button-primary" data-action="final-export">生成交付文件</button>':!s.final_report.sent_at?'<button class="button-primary" data-action="final-send">交付项目</button>':route("files","查看签收进度","button-secondary");
     return needsFinalReceipt()?'<button class="button-primary" data-action="final-ack">确认收到交付</button>':route("files","查看交付文件","button-secondary");
   }
-  function annotationList(){
-    const all=s.comments.filter(c=>[c.role,requestRecipient(c)||"consultant"].includes(s.role));
-    const active=all.filter(c=>!c.confirmed_at&&!c.resolved),closed=all.filter(c=>c.confirmed_at||c.resolved);
-    return pageHeading("项目批注","点击原文可定位到提出意见时的报告，回复后由提出者结束批注。")+
-      '<section class="annotation-list">'+(active.map(commentCard).join("")||'<div class="empty-note">没有待处理批注。</div>')+'</section>'+
-      (closed.length?'<details class="annotation-history"><summary>已完成批注 · '+closed.length+'</summary>'+closed.map(commentCard).join("")+'</details>':"");
+  function annotationRow(comment){
+    const closed=comment.confirmed_at||comment.resolved;
+    return '<div class="annotation-row" data-comment-row="'+esc(comment.id)+'"><button type="button" class="annotation-locate" data-locate-comment="'+esc(comment.id)+'"><span>'+esc(comment.text)+'</span><small>'+esc(roles[comment.role]?.[0]||'批注')+' · '+esc(closed?'已完成':comment.reply?'已回复':'待处理')+'</small><i aria-hidden="true">↗</i></button>'+
+      (s.role==='consultant'&&!closed?'<button type="button" class="annotation-ai-button" data-comment-ai="'+esc(comment.id)+'">交给 AI</button>':'')+'</div>';
   }
+  function annotationList(){
+    const all=s.comments.filter(c=>[c.role,requestRecipient(c)||'consultant'].includes(s.role));
+    const active=all.filter(c=>!c.confirmed_at&&!c.resolved),closed=all.filter(c=>c.confirmed_at||c.resolved);
+    return pageHeading('项目批注','点击批注，直接回到原文。')+'<section class="annotation-list">'+
+      (active.map(annotationRow).join('')||'<div class="empty-note">没有待处理批注。</div>')+'</section>'+
+      (closed.length?'<details class="annotation-history"><summary>已完成 · '+closed.length+'</summary>'+closed.map(annotationRow).join('')+'</details>':'');
+  }
+
   // Navigation snapshots contain view state only; going back never undoes project edits.
   let navigationEntries=[],navigationIndex=-1,navigationRestoring=false,navigationBusy=false;
   const navigationSession=Math.random().toString(36).slice(2);
@@ -1411,8 +1417,9 @@
       if(historical>=0)localStorage.setItem(key,String(historical));
     }
     const seen=Number(localStorage.getItem(key)??-1);
-    return index===null?chat.messages.some((message,i)=>message.role!==s.role&&i>seen):
-      index>seen&&chat.messages[index].role!==s.role;
+    const incoming=message=>message.role!==s.role||!!message.answer;
+    return index===null?chat.messages.some((message,i)=>incoming(message)&&i>seen):
+      index>seen&&incoming(chat.messages[index]);
   }
 
   function currentChat() {
@@ -1437,7 +1444,7 @@
       const key=qaDraftKey(chat);
       if(qaHighlightedKey!==key){qaHighlightedKey=key;qaHighlightIndices=new Set();}
       chat.messages.forEach((m,i)=>{if(questionUnread(chat,i))qaHighlightIndices.add(i);});
-      markThread(chat);
+      if(qaOpen&&!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open],.scrim'))markThread(chat);
     }
     const people=items=>items.map(k=>roles[k][0]).join('、');
     const listItem=c=>'<button type="button" class="discussion-item '+(c.id===qaChatId&&!composeOpen?'current':'')+'" data-qa-chat="'+esc(c.id)+'"><strong>'+esc(c.title)+(questionUnread(c)?'<i aria-label="新消息"></i>':'')+'</strong><small>'+esc(c.mode==='message'?'参与者留言':'问项目助手')+' · '+esc(people(c.participants))+'</small></button>';
@@ -1567,8 +1574,10 @@
     const context=project.id+":"+role;
     if(context===qaInboxContext&&JSON.stringify(listing.chats)===JSON.stringify(qaChats)&&JSON.stringify(model)===JSON.stringify(qaModel)) return;
     const editing=qaOpen&&((composeOpen&&root.querySelector('#qa-create input[name="title"]')?.value)||root.querySelector("#qa-question")?.value||root.querySelector(".qa-references[open]")||root.querySelector(".request-list :focus"));
+    const previousUnread=context===qaInboxContext?unreadTotal():null;
     qaInboxContext=context;
     qaChats=listing.chats;
+    if(previousUnread!==null&&!qaOpen&&unreadTotal()>previousUnread)toast('项目沟通有新消息');
     qaModel=model;
     renderInboxBadge();
     if(!qaOpen&&s.page==='base'&&resultTab==='todo'&&!root.querySelector('textarea:focus,input:focus')&&!window.getSelection()?.toString())renderBaseContent();
@@ -1622,6 +1631,76 @@
       renderQuestionContent();
       root.querySelector("#qa-question")?.focus({preventScroll:true});
     }
+  }
+
+  const commentAIDrafts=new Map(),commentAIPending=new Set();
+  async function openCommentAI(id,start=false){
+    if(s.role!=='consultant')return;
+    const existing=document.querySelector('#comment-ai-panel');
+    if(existing){if(existing.dataset.comment===id)return;existing.close();}
+    const comment=s.comments.find(c=>c.id===id);if(!comment)return;
+    const pid=s.project.id,key=pid+':'+id;
+    const panel=document.createElement('dialog');panel.id='comment-ai-panel';panel.dataset.comment=id;
+    panel.setAttribute('aria-labelledby','comment-ai-title');
+    panel.innerHTML='<header><div><small>项目批注</small><h2 id="comment-ai-title">AI 处理批注</h2></div><button type="button" class="text-button" data-ai-close>← 返回原文</button></header>'+
+      '<div class="comment-ai-context"><p>'+esc(comment.text)+'</p>'+(comment.selected_text?'<details><summary>原文</summary><blockquote>'+esc(comment.selected_text)+'</blockquote></details>':'')+'</div>'+
+      '<div class="comment-ai-log" aria-live="polite"></div><p class="comment-ai-status" role="status"></p><div class="comment-ai-actions"></div>'+
+      '<form class="comment-ai-composer"><textarea name="text" rows="3" maxlength="3000" required placeholder="告诉 AI 具体怎么改，也可以继续补充要求…"></textarea><footer><small>结合这条批注和项目资料</small><button class="button-primary">发送 ↑</button></footer></form>';
+    document.body.append(panel);panel.showModal();
+    const log=panel.querySelector('.comment-ai-log'),notice=panel.querySelector('.comment-ai-status'),actions=panel.querySelector('.comment-ai-actions'),form=panel.querySelector('form'),input=form.elements.text;
+    input.value=commentAIDrafts.get(key)||'';input.oninput=()=>commentAIDrafts.set(key,input.value);
+    let info=null,pollTimer;
+    panel.onclose=()=>{clearTimeout(pollTimer);panel.remove();};
+    panel.querySelector('[data-ai-close]').onclick=()=>panel.close();
+    function error(err){notice.classList.add('is-error');notice.textContent=err.message;}
+    function display(){
+      if(!panel.isConnected||!info)return;
+      log.innerHTML=info.messages.map(m=>'<div class="comment-ai-turn '+(m.role==='user'?'mine':'')+'"><small>'+(m.role==='user'?'你':'项目 AI')+'</small><p>'+esc(m.text)+'</p></div>').join('')+
+        (info.proposal?.replacement?'<div class="comment-ai-proposal"><small>建议替换为</small><p>'+esc(info.proposal.replacement)+'</p></div>':'');
+      const running=info.proposal?.status==='running',busy=commentAIPending.has(key)||running;
+      form.querySelector('button').disabled=input.disabled=busy||info.closed;
+      if(!notice.classList.contains('is-error'))notice.textContent=busy?(running?'正在应用修改并独立复核…':'AI 正在结合原文整理修改建议…'):info.proposal?.result||
+        (info.signed?'已签收项目可保存处理建议并回复，原报告保留。':info.proposal&&!info.can_apply?'可继续讨论，或将处理建议回复给提出者。':'');
+      actions.innerHTML=info.proposal&&!info.closed?'<button type="button" class="button-secondary" data-ai-reply '+(busy?'disabled':'')+'>保存建议并回复</button>'+
+        (info.can_apply?'<button type="button" class="button-primary" data-ai-apply '+(busy?'disabled':'')+'>应用到报告并复核</button>':''):'';
+      log.scrollTop=log.scrollHeight;
+      if(running){clearTimeout(pollTimer);pollTimer=setTimeout(()=>load().catch(error),1200);}
+    }
+    async function load(){
+      info=await api('/api/comment-ai?'+new URLSearchParams({project:pid,comment:id,role:'consultant'}));display();
+      if(info.proposal?.status==='applied'){
+        const response=await api('/api/project?'+new URLSearchParams({id:pid,role:'consultant'}));
+        if(s.project?.id===pid&&s.role==='consultant'){
+          Object.assign(s,response);if(s.page==='base')renderBaseContent();renderInboxBadge();
+        }
+      }
+    }
+    async function send(text){
+      if(commentAIPending.has(key))return;
+      commentAIPending.add(key);notice.classList.remove('is-error');display();
+      try{
+        info=await api('/api/comment-ai','POST',{project_id:pid,role:'consultant',comment_id:id,action:'ask',text});
+        input.value='';commentAIDrafts.delete(key);
+      }catch(err){error(err);}
+      finally{commentAIPending.delete(key);display();input.focus();}
+    }
+    form.onsubmit=e=>{e.preventDefault();const text=input.value.trim();if(text)void send(text);};
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}};
+    actions.onclick=async e=>{
+      const button=e.target.closest('button');if(!button||button.disabled)return;
+      const action=button.hasAttribute('data-ai-apply')?'apply':'reply';button.disabled=true;notice.classList.remove('is-error');
+      try{
+        info=await api('/api/comment-ai','POST',{project_id:pid,role:'consultant',comment_id:id,action,
+          text:action==='reply'?[info.proposal.answer,info.proposal.replacement?'建议文字：'+info.proposal.replacement:''].filter(Boolean).join('\n\n'):undefined});
+        display();
+        if(action==='reply'){
+          await refreshRequests();toast('已将处理建议回复给批注提出者');panel.close();
+        }
+      }catch(err){error(err);button.disabled=false;}
+    };
+    try{await load();if(start&&!info.messages.length&&!info.closed)await send('请根据这条批注和项目原文，给出具体修改建议与可替换的文字。');}
+    catch(err){error(err);}
+    if(panel.isConnected)input.focus();
   }
 
   const assistantDraft=new Map(),agentPending=new Set();
@@ -1818,26 +1897,37 @@
     return '<aside class="inline-comment graph-detail" aria-label="原位批注"><header><h2>原位批注</h2><button type="button" data-action="close-inline-comment">关闭</button></header><blockquote>'+esc(item.selected_text||item.target_label)+'</blockquote><p>'+esc(item.text)+'</p>'+form+revised+(item.reply?'<p class="trace-reply"><strong>回复</strong> '+esc(item.reply)+'</p>':'')+'</aside>';
   }
 
+  function compactInlineComment(item){
+    const owner=item.role===s.role,closed=item.resolved||item.confirmed_at;
+    return '<aside class="inline-comment compact-inline" data-inline-comment="'+esc(item.id)+'"><header><small>'+esc(roles[item.role]?.[0]||'批注')+'</small><button type="button" class="text-button" data-action="close-inline-comment" aria-label="收起批注">×</button></header><p>'+esc(item.text)+'</p>'+
+      (item.reply?'<p class="compact-reply"><small>回复</small>'+esc(item.reply)+'</p>':'')+
+      '<div class="compact-comment-actions">'+(s.role==='consultant'&&!closed?'<button type="button" data-comment-ai="'+esc(item.id)+'">交给 AI 处理</button>':'')+
+      (!closed?'<button type="button" data-comment-reply="'+esc(item.id)+'">回复</button>':'')+
+      (owner&&!closed?'<button type="button" data-confirm-request="'+esc(item.id)+'">结束批注</button>':'')+'</div></aside>';
+  }
   function showInlineComment() {
-    root.querySelector(".inline-comment")?.remove();
-    root.querySelector(".comment-origin")?.classList.remove("comment-origin");
+    root.querySelectorAll('.inline-comment').forEach(el=>el.remove());
+    root.querySelector('.comment-origin')?.classList.remove('comment-origin');
     const item=s.comments.find(comment=>comment.id===openCommentId);
-    if(!item||item.confirmed_at||item.resolved||resultTab==="comments") return;
-    const targets=[...root.querySelectorAll('#result-content [data-node="'+CSS.escape(item.target_id)+'"]')];
-    const target=targets.find(el=>item.selected_text&&el.textContent.includes(item.selected_text))||targets[0];
-    if(resultTab!=="images")target?.classList.add("comment-origin");
-    const container=target?.closest(".report-image,.trace-step,.graph-columns,.graph-detail");
-    if(resultTab==="images"){
-      const figure=root.querySelector(".report-image");
-      if(figure){
-        figure.insertAdjacentHTML("beforeend",'<aside class="inline-comment"><header><strong>原位批注</strong><button class="text-button" data-action="close-inline-comment">关闭</button></header>'+commentCard(item)+'</aside>');
-
-        return;
-      }
-    }
-    const note='<aside class="inline-comment"><header><strong>原文批注</strong><button class="text-button" data-action="close-inline-comment">关闭</button></header>'+commentCard(item)+'</aside>';
-    if(container) container.insertAdjacentHTML("afterend",note);
-    else root.querySelector("#result-content").insertAdjacentHTML("afterbegin",note);
+    if(!item||item.confirmed_at||item.resolved)return;
+    const layer=root.querySelector('#slide-text');
+    const target=[...root.querySelectorAll('[data-node="'+CSS.escape(item.target_id)+'"]')]
+      .find(el=>!el.closest('nav,button')&&item.selected_text&&el.textContent.includes(item.selected_text));
+    if(!layer&&target)target.classList.add('comment-origin');
+    const container=layer?.closest('.report-image')||target?.closest('.trace-step,.graph-columns,.graph-detail')||
+      root.querySelector('#committee-detail-content,#manager-content,#result-content,.desk-body,#qa-workspace,#content-body');
+    container?.insertAdjacentHTML(layer?'beforeend':'afterbegin',compactInlineComment(item));
+  }
+  function toggleInlineComment(id){
+    const same=openCommentId===id&&!!root.querySelector('[data-inline-comment="'+CSS.escape(id)+'"]');
+    openCommentId=same?null:id;showInlineComment();drawPins();
+  }
+  function showCommentReply(id){
+    const item=s.comments.find(c=>c.id===id);if(!item)return;
+    const owner=item.role===s.role;
+    const form=owner?'<form class="response-form" data-request-follow-up="'+esc(id)+'"><textarea name="text" required rows="3" maxlength="3000" placeholder="回复或补充说明…"></textarea><button class="button-primary">发送回复</button></form>':replyForm(item);
+    document.body.insertAdjacentHTML('beforeend','<div class="scrim"><section class="dialog compact-reply-dialog" role="dialog" aria-modal="true"><header><h2>回复批注</h2><button class="text-button" data-action="close-dialog">返回原文</button></header><p>'+esc(item.text)+'</p>'+form+'</section></div>');
+    document.querySelector('.compact-reply-dialog textarea')?.focus();
   }
 
   function locateCommentText(comment,container=root){
@@ -1865,8 +1955,7 @@
     }
     openCommentId=comment.id;
     const container=root.querySelector('#result-content,.desk-body,#qa-workspace,#content-body');
-    container?.insertAdjacentHTML('afterbegin','<aside class="origin-banner context-comment"><span>批注原文 · '+esc(comment.selected_text)+'</span>'+route('annotations','查看批注与回复')+'</aside>');
-    locateCommentText(comment,container||root);return true;
+    locateCommentText(comment,container||root);showInlineComment();return true;
   }
   async function openInlineComment(id) {
     const selected=s.comments.find(c=>c.id===id);if(!selected)return;
@@ -1939,11 +2028,9 @@
       pin.style.left=x+"px";pin.style.top=y+"px";pin.textContent=used.length;
       pin.title=(done?"已处理 · ":"待处理 · ")+c.text;
       pin.setAttribute("aria-label","批注 "+used.length+" "+pin.title);
-      pin.onclick=()=>{
-        openCommentId=c.id;
-        if(!root.querySelector("#result-content"))return openInlineComment(c.id);
-        showInlineComment();root.querySelector(".inline-comment")?.scrollIntoView({block:"nearest"});
-      };
+      pin.dataset.commentPin=c.id;
+      pin.setAttribute('aria-expanded',String(openCommentId===c.id&&!!root.querySelector('[data-inline-comment="'+CSS.escape(c.id)+'"]')));
+      pin.onclick=()=>toggleInlineComment(c.id);
       stage.append(pin);
     }
     if(!layer.observed){layer.observed=true;const ro=new ResizeObserver(()=>layer.isConnected?drawPins():ro.disconnect());ro.observe(layer);}
@@ -2423,7 +2510,7 @@
     const [status,next]=consultantReviewStatus();
     const action=s.final_report?"":s.manager_review?.status==="pending"?'<button class="button-secondary" data-share-role="manager">复制经理审阅入口</button>':sendForReviewButton();
     const share=s.approved_report?'<button class="button-secondary" data-share-role="committee">复制委员会入口</button>':'';
-    const cards=items=>items.slice().reverse().map(item=>commentCard(item)+(item.selected_text?'<p class="todo-origin"><button class="text-button" data-locate-comment="'+esc(item.id)+'">查看批注原位</button></p>':'')).join("");
+    const cards=items=>items.slice().reverse().map(item=>item.selected_text?annotationRow(item):commentCard(item)).join("");
     const final=s.final_report;
     const notice=final?'<aside class="final-confirmation-notice"><div><strong>委员会已确认最终成果</strong>'+
       (hasFinalNotice()?'<span class="request-new-label">未读</span>':'')+
@@ -2467,7 +2554,7 @@
   function consultantFeedback() {
     const pending=s.comments.filter(item=>!item.resolved);
     const done=s.comments.filter(item=>item.resolved);
-    const cards=items=>items.slice().reverse().map(commentCard).join("");
+    const cards=items=>items.slice().reverse().map(item=>item.selected_text?annotationRow(item):commentCard(item)).join("");
     return pageHeading("审阅意见","处理项目经理的退回意见和各方批注。")+
       projectReturnNote()+panel("待处理",pending.length+" 条",cards(pending)||'<p class="empty-note">没有待处理批注。</p>')+
       (done.length?'<details class="consultant-history"><summary>已处理的页面批注（'+done.length+'）</summary>'+cards(done)+'</details>':'');
@@ -3180,6 +3267,7 @@
     s.comments=s.comments.map(item=>item.id===id?result.comment:item);
     openRequestId=action==="confirm"?null:id;
     if(action==="confirm")openCommentId=null;
+    if(document.querySelector('.compact-reply-dialog'))removeDialog();
     render();
     if(action==="confirm")toast("批注已完成，原文标记已移除。");
     document.getElementById(id)?.scrollIntoView({block:"nearest"});
@@ -3196,6 +3284,7 @@
     if(result.comment){s.comments=s.comments.map(item=>item.id===result.comment.id?result.comment:item);openRequestId=result.comment.id;}
     else Object.assign(s,result,{role:payload.role});
     if(result.active_version) s.historyVersion=null;
+    if(document.querySelector('.compact-reply-dialog'))removeDialog();
     render();
     toast("已保存处理结果。");
   }
@@ -3217,7 +3306,15 @@
     if(s.project) refreshProgress().catch(()=>{});
     if(s.role&&s.project) refreshRequests().catch(()=>{});
   }
-  window.addEventListener("focus",refreshVisibleProject);
+  window.addEventListener("focus",()=>{refreshVisibleProject();if(qaOpen)renderQuestionContent();});
+  let projectRefreshTimer;
+  window.addEventListener('fieldnote-workspace-changed',()=>{
+    clearTimeout(projectRefreshTimer);
+    projectRefreshTimer=setTimeout(refreshVisibleProject,180);
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden){refreshVisibleProject();if(qaOpen)renderQuestionContent();}
+  });
   setInterval(()=>{
     if(!document.hidden&&(s.page==="home"||document.querySelector("[data-project-progress]"))) refreshVisibleProject();
   },5000);
@@ -3708,6 +3805,10 @@
     if(request&&event.target.closest(".request-new-label")) markRequestRead(request);
     const forward=event.target.closest("[data-forward]");
     if(forward) return showForwardDialog(forward);
+    const ai=event.target.closest('[data-comment-ai]');
+    if(ai)return void openCommentAI(ai.dataset.commentAi,true);
+    const commentReply=event.target.closest('[data-comment-reply]');
+    if(commentReply)return showCommentReply(commentReply.dataset.commentReply);
     const conversation=event.target.closest("[data-qa-chat]");
     if(conversation){
       const id=conversation.dataset.qaChat;
@@ -3854,7 +3955,7 @@
       window.scrollTo(0,0);
       return;
     }
-    if(kind==="close-inline-comment"){openCommentId=null;return showInlineComment();}
+    if(kind==="close-inline-comment"){openCommentId=null;showInlineComment();drawPins();return;}
     if(kind==="clear-selection"){
       openCommentId=null;
       s.activeNode="";
