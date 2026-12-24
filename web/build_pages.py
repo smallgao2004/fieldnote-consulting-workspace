@@ -61,7 +61,10 @@ for f in ['index.html','browser.js','browser-worker.js','browser_adapter.py','br
 # Small compressed startup files let the normal interface appear before Python loads.
 (OUT/'app.bundle.bin').write_bytes(gzip.compress((OUT/'app.js').read_bytes(),compresslevel=9,mtime=0))
 data=json.loads((HERE/'bootstrap.json').read_text(encoding='utf8'))
-(OUT/'bootstrap.json').write_text(json.dumps({k:v for k,v in data.items() if k!='report'},ensure_ascii=False,separators=(',',':')),encoding='utf8')
+import base64
+startup={k:v for k,v in data.items() if k!='report'}
+startup['report']={role:base64.b64encode(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf8'),compresslevel=9,mtime=0)).decode() for role,report in data['report'].items()}
+(OUT/'bootstrap.json').write_text(json.dumps(startup,ensure_ascii=False,separators=(',',':')),encoding='utf8')
 for role,report in data['report'].items():
     (OUT/('bootstrap-'+role+'.bin')).write_bytes(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf8'),compresslevel=9,mtime=0))
 version=hashlib.sha256((OUT/'app.bundle.bin').read_bytes()+(OUT/'browser.js').read_bytes()+(OUT/'browser-worker.js').read_bytes()+(OUT/'workspace.zip').read_bytes()).hexdigest()[:12]

@@ -4,7 +4,7 @@
   const home=new URL("./",location.href);
   const version=new URL(document.currentScript.src).searchParams.get("v")||"pages-20261224-4";
   let booted=false,progress="正在准备分析环境";
-  const bootstrap=nativeFetch(new URL("bootstrap.json?v="+version,home)).then(r=>r.json());
+  const bootstrap=nativeFetch(new URL("bootstrap.json?v="+version,home),{priority:"high"}).then(r=>r.json());
   let cachedListing=null;
   try{cachedListing=JSON.parse(localStorage.getItem("fieldnote-browser-project-list")||"null")}catch{}
 
@@ -75,8 +75,8 @@
       else if(requested.pathname==="/api/project"&&requested.searchParams.get("id")==="demo-completed"){
         const role=requested.searchParams.get("role")||"consultant";
         if(["consultant","manager","committee"].includes(role)){
-          const response=await nativeFetch(new URL("bootstrap-"+role+".bin?v="+version,home));
-          const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
+          const packed=decode(data.report[role]);
+          const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
           result=await new Response(stream).json();
         }
       }
@@ -160,7 +160,7 @@
   // Export only the stable browser API for functional checks.
   window.FIELDNOTE_BROWSER=Object.freeze({ready,backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
   bootstrap.then(async()=>{
-    const response=await nativeFetch(new URL("app.bundle.bin?v="+version,home));
+    const response=await nativeFetch(new URL("app.bundle.bin?v="+version,home),{priority:"high"});
     if(!response.ok)throw Error("页面程序下载失败");
     const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
     const source=await new Response(stream).text();

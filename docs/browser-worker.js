@@ -20,7 +20,7 @@ async function initialize(){
       let data;
       for(let attempt=0;attempt<3;attempt++){
         try{
-          const response=await networkFetch(url+"?v="+release,{cache:"force-cache"});
+          const response=await networkFetch(url+"?v="+release,{cache:"force-cache",priority:"low"});
           if(!response.ok)throw Error("运行文件下载失败");
           data=new Uint8Array(await response.arrayBuffer());break;
         }catch(error){if(attempt===2)throw error}
