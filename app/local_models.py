@@ -82,8 +82,29 @@ def start():
 from contextvars import ContextVar
 from contextlib import contextmanager
 
-# Keep credentials only in the service process. Never serialize to project snapshots.
+# Store credentials separately from project snapshots and exported deliverables.
 overrides = {}
+credential_store = None
+from threading import RLock
+credential_lock=RLock()
+
+def save_override(pid,pair=None):
+    with credential_lock:
+        updated={**overrides}
+        if pair is None:updated.pop(pid,None)
+        else:updated[pid]=pair
+        if credential_store:credential_store.save(updated)
+        overrides.clear()
+        overrides.update(updated)
+
+def load_credentials(path):
+    global credential_store
+    from api_store import Store
+    credential_store=Store(path)
+    saved=credential_store.load()
+    overrides.clear()
+    overrides.update(saved)
+
 _current = ContextVar('project_models', default=None)
 
 @contextmanager

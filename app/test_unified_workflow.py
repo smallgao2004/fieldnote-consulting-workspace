@@ -94,7 +94,7 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertNotIn(pid,manage('delete'))
 
     def test_review_scope_and_snapshots(self):
-        p=self.call('/api/demo-project',{})
+        p=self.call('/api/demo-project',{'mode':'prepared'})
         pid=p['project']['id']
         def role(name):return self.call('/api/role',dict(project_id=pid,role=name))
         for name in ('manager','committee'):
@@ -139,7 +139,7 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertEqual(loaded['project']['source_files'][0]['path'],source)
 
     def test_original_car_functions_and_custom_code(self):
-        p=self.call('/api/demo-project',{})
+        p=self.call('/api/demo-project',{'mode':'prepared'})
         pid=p['project']['id']
         self.assertEqual(len(p['project']['scenarios']),2)
         self.assertTrue(p['project']['template_path'])
@@ -235,7 +235,7 @@ class UnifiedWorkflow(unittest.TestCase):
         app.load_demo_archive()
         try:
             t=self.call('/api/demo-template')
-            d=self.call('/api/demo-project',{})
+            d=self.call('/api/demo-project',{'mode':'prepared'})
             pid=d['project']['id']
             self.assertTrue(d['project']['example_copy'])
             for role in ('consultant','manager','committee'):
@@ -256,6 +256,68 @@ class UnifiedWorkflow(unittest.TestCase):
                     self.assertTrue(result['check']['replay'])
         finally:
             app.PROJECTS.pop(app.DEMO_ARCHIVE_ID,None)
+
+    def test_blank_copy_builds_only_on_manual_requests(self):
+        d=self.call('/api/demo-project',{})
+        pid=d['project']['id']
+        self.assertEqual(d['project']['source_files'],[])
+        self.assertEqual(d['workbench']['turns'],[])
+        self.assertEqual(d['workbench']['steps'],[])
+        self.assertEqual(d['workbench']['board']['nodes'],[])
+        self.assertEqual(d['pipeline']['sections'],[])
+        from guided_build import PROMPTS
+        for stage in range(1,8):
+            before=deepcopy(d['workbench'])
+            d=self.call('/api/demo-build',dict(project_id=pid,role='consultant',stage=stage,
+                        revision=d['workbench']['revision'],text=PROMPTS.get(stage,'')))
+            if stage==1:
+                self.assertEqual(len(d['project']['source_files']),5)
+                self.assertTrue(d['pipeline']['financial'])
+                self.assertEqual(d['workbench']['turns'],[])
+                self.assertEqual(d['workbench']['board']['nodes'],[])
+            elif stage==2:
+                self.assertTrue(d['workbench']['groups'])
+                self.assertEqual(d['workbench']['steps'],[])
+            elif stage==3:
+                self.assertEqual(len(d['workbench']['board']['nodes']),3)
+                self.assertEqual(d['workbench']['steps'],[])
+            elif stage==4:
+                self.assertEqual(len(d['workbench']['steps']),3)
+                self.assertTrue(all(not x.get('result') for x in d['workbench']['steps']))
+            else:
+                self.assertEqual(sum(bool(s.get('result')) for s in d['workbench']['steps']),stage-4)
+            self.assertEqual(d['project']['tour_stage'],stage+1)
+        self.assertEqual(len(d['workbench']['turns']),6)
+        run=d['pipeline']
+        run=self.pipe(d,'confirm',facts=[dict(f,confirmed=True) for f in run['facts']],revision=run['revision'],
+                      confirmed=True,code=run['code'],scope_note=self.call('/api/demo-template')['scope_note'])
+        reviewed=self.call('/api/demo-review',dict(project_id=pid,role='consultant',revision=run['revision']))
+        self.assertEqual(reviewed['pipeline']['status'],'verified')
+
+    def test_comment_origin_reply_followup_close(self):
+        d=self.call('/api/demo-project',{'mode':'prepared'})
+        d=self.verified(d)
+        pid=d['project']['id']
+        self.call('/api/research/submit-generated',dict(project_id=pid,role='consultant'))
+        review=self.call('/api/project?id='+pid+'&role=manager')['manager_review']
+        self.call('/api/manager-review',dict(project_id=pid,role='manager',review_id=review['id'],action='approve'))
+        mark=self.call('/api/comments',dict(project_id=pid,role='committee',text='请补充下行依据。',
+            selected_text='暂缓立项',section='images',report_page=0,target_id='recommendation',sales_context=24000))['comment']
+        origin=self.call('/api/comment-origin?project='+pid+'&role=consultant&comment='+mark['id'])
+        self.assertEqual(origin['report']['assessment']['sales_units'],24000)
+        with self.assertRaises(HTTPError):
+            self.call('/api/comment-origin?project='+pid+'&role=manager&comment='+mark['id'])
+        self.assertEqual(self.call('/api/project?id='+pid)['assessment']['sales_units'],36000)
+        endpoint='/api/comments/'+mark['id']
+        reply=self.call(endpoint+'/reply',dict(project_id=pid,role='consultant',reply='已核对并补充。'))['comment']
+        self.assertFalse(reply['resolved'])
+        follow=self.call(endpoint+'/follow-up',dict(project_id=pid,role='committee',text='请给出资料名称。'))['comment']
+        self.assertFalse(follow['resolved'])
+        done=self.call(endpoint+'/confirm',dict(project_id=pid,role='committee'))['comment']
+        self.assertTrue(done['resolved'])
+        self.assertTrue(done['confirmed_at'])
+        app.initialise(include_demo=False)
+        self.assertTrue(next(c for c in app.PROJECTS[pid]['comments'] if c['id']==mark['id'])['resolved'])
 
     def test_general_project_same_review_and_receipts(self):
         files=[dict(path='服务报价.csv',content_base64=base64.b64encode('指标,数值,单位\n预算,3000000,元\n已支付,1450000,元\n'.encode()).decode())]
@@ -302,7 +364,7 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertIn('请委员会确认',json.dumps(chats,ensure_ascii=False))
 
     def test_report_validation_blocks_known_model_mistakes(self):
-        p=self.call('/api/demo-project',{})
+        p=self.call('/api/demo-project',{'mode':'prepared'})
         project=app.PROJECTS[p['project']['id']]
         run=deepcopy(pipeline.ensure(project))
         run['outputs']=pipeline.execute(run)
@@ -325,6 +387,7 @@ class UnifiedWorkflow(unittest.TestCase):
                 return self.call("/api/projects",dict(role="consultant",title="工作区"+tag,question="核对单位",project_ai=cfg))
             a,b=create("A"),create("B")
             self.assertNotIn("test-key-",app.STATE_FILE.read_text(encoding="utf8"))
+            self.assertNotIn(b"test-key-",(app.DATA_DIR/"private"/"project_api.bin").read_bytes())
             self.assertNotIn("test-key-",json.dumps(a))
             self.assertEqual(self.pipe(a)["models"],["primaryA","reviewA"])
             aid=a["project"]["id"]
@@ -355,9 +418,12 @@ class UnifiedWorkflow(unittest.TestCase):
             self.call("/api/project-qa/settings",dict(project_id=aid,role="consultant",reset=True))
             self.assertFalse(self.call("/api/project-qa/status?project="+aid)["custom"])
             self.assertEqual(self.pipe(b)["models"],["primaryB","reviewB"])
+            local_models.overrides.clear()
+            local_models.load_credentials(app.DATA_DIR/"private"/"project_api.bin")
+            self.assertEqual(model_qa.settings(b["project"]["id"])[1],"primaryB")
 
     def test_example_replay_and_annotation(self):
-        p=self.call('/api/demo-project',{})
+        p=self.call('/api/demo-project',{'mode':'prepared'})
         w=p['workbench']
         self.assertEqual(len(w['turns']),8)
         self.assertTrue(all(x['replay'] for x in w['turns']))
@@ -371,7 +437,7 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertFalse(m['comments'])
 
     def test_source_changes_invalidate_review_and_conflicts_block(self):
-        p=self.call('/api/demo-project',{})
+        p=self.call('/api/demo-project',{'mode':'prepared'})
         p=self.verified(p)
         pid=p['project']['id']
         self.call('/api/current-sales',dict(project_id=pid,role='consultant',case_id=p['data']['case_id'],sales_units=24000))

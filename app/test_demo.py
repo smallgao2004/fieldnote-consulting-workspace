@@ -30,7 +30,7 @@ class DemoTest(unittest.TestCase):
                         with urlopen(req, timeout=15) as response:
                             return json.load(response)
 
-                    pid = api("demo-project", {})["project"]["id"]
+                    pid = api("demo-project", {"mode":"prepared"})["project"]["id"]
                     view = api("project?id=" + pid)
                     for units in (36000, 30000, 30001, 29999, 24000):
                         with self.subTest(units=units):

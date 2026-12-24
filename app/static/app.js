@@ -335,6 +335,11 @@
       [[s.manager_review,"顾问送审稿","submitted_at","submitted"],[s.approved_report,"经理批准稿","approved_at","approved"],[s.final_report,"委员会确认稿","confirmed_at",""]].filter(([v])=>v).map(([v,t,k,stage])=>panel(t,esc(v[k]),stage?reviewLinks(v,stage):route("files"))).join("");
     return pageHeading("文件与交付","查看当前身份收到的文件。")+(s.final_report?finalPanel():"")+(r?reviewLinks(r,m?"submitted":"approved")+reviewFiles(r.results,"result")+reviewFiles(r.process,"process"):"");
   }
+  function tourBoardPreview(){
+    if(!activeTour()||guide.step<4||guide.step>8||!s.workbench.board.nodes.length)return "";
+    const w=s.workbench;
+    return '<section class="tour-board-preview"><header><strong>正在搭建的工作白板</strong><button data-desk="board">打开白板 ↗</button></header><div>'+w.board.nodes.map((n,i)=>'<article><small>想法 '+(i+1)+'</small><p>'+esc(n.text)+'</p>'+(w.steps[i]?'<span class="'+(w.steps[i].result?"complete":"")+'">'+(w.steps[i].result?"✓ 已执行":"待执行")+'</span>':"")+'</article>').join("")+'</div></section>';
+  }
   function turnMarkup(turns){
     return turns.map(t=>'<div class="desk-turn"><div>'+esc(t.question)+'</div><strong>项目助手</strong><small>'+esc((t.replay?"实测回放 · ":"")+t.at)+'</small><p>'+esc(t.answer)+'</p></div>').join("");
   }
@@ -371,7 +376,7 @@
   }
 
   function pendingNotes(){
-    return s.comments.filter(c=>!c.resolved&&!c.confirmed_at&&(!requestRecipient(c)||c.selected_text&&requestRecipient(c)==="consultant"&&requestStatus(c)!=="confirmation"));
+    return s.comments.filter(c=>!c.resolved&&!c.confirmed_at&&c.selected_text);
   }
   function deskPage(){
     const w=s.workbench,notes=pendingNotes();
@@ -379,16 +384,18 @@
     const pending=desk.notes&&notes.length?'<div class="desk-notes">'+notes.map(c=>commentCard(c)+'<button data-locate-comment="'+esc(c.id)+'">回到原文</button>').join("")+'</div>':"";
     const turns=(w.replay_loaded?'<p class="replay-caption">同资料实测回放 · 保留两次规划及修正过程，原评审记录见项目全过程。</p>':"")+turnMarkup(w.turns);
     const running=s.pipeline?.job?.status==="running";
-    const intro=s.final_report&&!turns?journey():'<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
+    const uploadCard='<section class="tour-upload"><h2>空白项目已建立</h2><p>先添加原件，再逐步整理资料、搭建白板并生成报告。</p><button type="button" class="button-primary" data-guide-upload>添加示例资料 · 5 份原件</button></section>';
+    const intro=activeTour()&&guide.step===1?uploadCard:s.final_report&&!turns?journey():'<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
     const composer='<form id="desk-form"><textarea maxlength="2000" rows="2" placeholder="'+(desk.mode==="classify"?"描述分类规则，例如按来源和用途分组":desk.mode==="plan"?"写下工作目标和步骤，AI 会结合白板拟定流程":"说说手头的资料、想法或要交给 AI 的工作…")+'">'+esc(desk.draft)+'</textarea><footer><label title="补充项目资料">＋ 文件<input hidden type="file" multiple id="desk-upload"></label><select aria-label="工作方式" id="desk-mode">'+mode("ask","项目对话")+mode("plan","梳理流程")+mode("classify","资料分类")+'</select><button type="button" data-desk="board">'+railIcon("graph")+(desk.board?"回到对话":"工作白板")+'</button><button class="go" '+(desk.busy?"disabled":"")+'>'+(desk.busy?"处理中…":"发送 ↑")+'</button></footer></form>';
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace desk-main '+(desk.full&&desk.board?"immersive":"")+'">'+projectHeader()+'<div class="desk-grid"><section class="desk-center"><div class="desk-line">'+nextPanel(false)+'<button class="notes-toggle" data-desk="notes" aria-expanded="'+!!desk.notes+'" '+(notes.length?"":"disabled")+'>待处理批注 <b>'+notes.length+'</b></button><small id="save-state">'+(running?"正在识别资料…":listFiles().length+" 份原件")+'</small></div><div class="desk-body">'+(desk.board?"":projectReturnNote())+pending+
-      (desk.board?boardHtml():turns||intro)+(desk.busy?'<p class="busy-label">项目助手正在处理…</p>':"")+'</div>'+
+      (desk.board?boardHtml():(turns||intro)+tourBoardPreview())+(desk.busy?'<p class="busy-label">项目助手正在处理…</p>':"")+'</div>'+
       (s.project.demo_archive?'<div class="desk-hints"><button data-desk="board">'+(desk.board?"回到对话":"工作白板")+'</button>'+route("journey")+'<small>归档示例 · 只读</small></div>':(!desk.board?'<div class="desk-hints"><button data-action="configure-qa">项目 API</button><button data-desk="plan">梳理工作流程</button>'+route("data","核对资料 · "+s.pipeline.facts.length)+route("code","分析与计算")+route("graph","查看资料关系")+'</div>':"")+composer)+'</section>'+previewHtml()+'</div></main>';
     const preview=root.querySelector("#source-preview");
     if(preview)api("/api/workbench","POST",{action:"preview",path:listFiles()[desk.preview].path}).then(r=>preview.textContent=r.text||"暂无可提取文字，请下载原件查看。").catch(e=>preview.textContent=e.message);
     if(desk.busy||s.project.demo_archive)root.querySelectorAll(".whiteboard button:not([data-desk=inspect],[data-desk=fit],[data-desk=plus],[data-desk=minus],[data-desk=full],[data-desk=dismiss],[data-workspace-view],[data-file]),.whiteboard textarea,#assign-group input,#assign-group button,#desk-form textarea,#desk-form select,#desk-upload,#desk-form .go").forEach(el=>el.disabled=true);
     if(desk.board){scaleBoard();paintBoard();}
     else if(turns){const el=root.querySelector(".desk-body");if(!desk.fromStart&&(!w.replay_loaded||!w.turns.at(-1)?.replay))el.scrollTop=el.scrollHeight;desk.fromStart=false;}
+    prefill();
     if(s.project.demo_archive)root.querySelectorAll(".desk-notes form,.desk-notes .comment-card button,.file-tree [data-desk=classify]").forEach(n=>n.remove());
   }
   function paintDesk(){if(s.page==="desk"&&!qaOpen&&s.role==="consultant")deskPage();}
@@ -495,6 +502,7 @@
     last?.scrollIntoView({block:"nearest",inline:"nearest"});last?.querySelector("textarea").focus({preventScroll:true});
   }
   async function deskAI(op,text,all=false){
+    if(activeTour()&&tourPrompts[guide.step])return guidedBuild(guide.step,root.querySelector("#desk-form textarea")?.value||text);
     if(desk.busy||s.project.demo_archive)return;
     const d=desk,id=s.project.id;
     if(op==="plan"&&s.workbench.steps.length&&!confirm("按最新要求重新梳理流程？会替换白板上的现有步骤，项目对话仍保留。"))return;
@@ -569,6 +577,7 @@
     if(act==="idea")return newIdea();
     if(act==="undo"){const old=desk.undo.pop();if(old){Object.assign(w,old);desk.link=null;changeDesk();}return;}
     if(act==="addtask"){if(w.steps.length>=12)return toast("最多支持 12 步。",true);editTask(w.steps.length,"待补充的工作要求");const input=[...root.querySelectorAll("[data-task]")].pop();input?.select();return;}
+    if(activeTour()&&tourPrompts[guide.step]&&["step","all","plan"].includes(act)){desk.board=false;paintDesk();root.querySelector("#desk-form textarea")?.focus();return;}
     if(act==="step"||act==="all")return void deskAI("step","",act==="all");
     if(act==="classify"||act==="plan"){
       desk.mode=act;
@@ -679,11 +688,23 @@
     paper.onpointerup=paper.onpointercancel=()=>{paper.onpointermove=null;if(changed)saveDesk();};
   });
 
+  function deliveryAction(){
+    if(s.project?.demo_archive||!s.final_report||s.final_report.completed_at)return "";
+    if(s.role==="consultant")return !s.final_report.exported_at?'<button class="button-primary" data-action="final-export">生成交付文件</button>':!s.final_report.sent_at?'<button class="button-primary" data-action="final-send">交付项目</button>':route("files","查看签收进度","button-secondary");
+    return needsFinalReceipt()?'<button class="button-primary" data-action="final-ack">确认收到交付</button>':route("files","查看交付文件","button-secondary");
+  }
+  function annotationList(){
+    const all=s.comments.filter(c=>[c.role,requestRecipient(c)||"consultant"].includes(s.role));
+    const active=all.filter(c=>!c.confirmed_at&&!c.resolved),closed=all.filter(c=>c.confirmed_at||c.resolved);
+    return pageHeading("项目批注","点击原文可定位到提出意见时的报告，回复后由提出者结束批注。")+
+      '<section class="annotation-list">'+(active.map(commentCard).join("")||'<div class="empty-note">没有待处理批注。</div>')+'</section>'+
+      (closed.length?'<details class="annotation-history"><summary>已完成批注 · '+closed.length+'</summary>'+closed.map(commentCard).join("")+'</details>':"");
+  }
   function projectHeader(actions="",tabs=""){
     const options=Object.entries(roles).map(([key,role])=>'<option value="'+key+'" '+(key===s.role?"selected":"")+'>'+role[0]+'</option>').join("");
-    const delivery=needsFinalReceipt()?'<button class="final-delivery-alert" type="button" data-action="open-final-delivery">交付待签收</button>':"";
+    const delivery="";
     return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="project-top">‹ 项目首页</button><strong title="'+esc(s.project.title)+'">'+esc(s.project.title)+'</strong></div><div class="project-primary-tools">'+
-      '<button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
+      deliveryAction()+'<button type="button" data-workspace-view="annotations">批注'+unreadBadge(s.comments.filter(c=>!c.confirmed_at&&!c.resolved).length)+'</button><button type="button" data-action="configure-qa">项目 API</button><button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
       '<label class="project-identity" for="review-role">身份<select id="review-role">'+options+'</select></label></div></div>'+
       '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div>'+coach()+'</header>';
   }
@@ -874,62 +895,72 @@
     return '<section class="overview-examples" aria-labelledby="overview-examples-title">'+
       '<h2 id="overview-examples-title">展示项目</h2><div class="overview-examples-grid">'+
       '<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="draft" aria-hidden="true"></span>准备中</p>'+
-      '<h3>'+esc(demoProjects.draft_title)+'</h3><p>资料与表单已填好，按提示从建项体验到三方交付。</p>'+
+      '<h3>'+esc(demoProjects.draft_title)+'</h3><p>从空白项目开始，每次操作均由你点击，逐步完成搭建、审阅与交付。</p>'+
       '<button type="button" class="button-secondary" data-action="open-draft-demo"'+(openingDemo?' disabled':'')+'>'+(openingDemo?"正在创建…":"创建体验副本")+'</button></article>'+
       (archived||complete?'<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="done" aria-hidden="true"></span>已结束</p>'+
       '<h3>'+esc(complete?.title||archived.title)+'</h3><p>从建项填写、工作台对话、白板推导到三方评审与签收。</p>'+
       '<div class="sample-links"><button class="button-primary" data-sample="journey" data-open="'+esc(complete?.id||archived.id)+'">查看完整过程</button><button class="button-secondary" data-sample="report" data-open="'+esc(complete?.id||archived.id)+'">查看报告</button>'+(complete&&archived?'<button type="button" class="text-button" data-open="'+esc(archived.id)+'">只读归档</button>':"")+'</div></article>':'')+'</div></section>';
   }
 
-  // Guided copies use the real project endpoints. Only the sample can replay a prior review.
+  // A guided copy starts empty. Sending always uses an explicit project control.
   let guide=null,template=null,tourBusy=false;
+  const tourPrompts={
+    2:"按客户委托、测算输入、市场证据、汇报模板分类，每个文件只归入一类。",
+    3:"将核对财务输入、比较销量情景、验证车型需求证据这三个想法放到工作白板。",
+    4:"按白板想法规划三个步骤，写清每一步使用的原件。",
+    5:"执行第 1 步，核对一次性投入、单辆贡献和三年增量销量的来源与单位。",
+    6:"执行第 2 步，比较基准与下行情景，计算回本销量及净贡献。",
+    7:"执行第 3 步，列出车型需求证据缺口，单列部分月资料。"
+  };
   const tourSteps=[
-    ["consultant","new","新建项目","项目名称、问题、原件和模板已填好。只会创建一个独立的体验副本。","创建并进入工作台"],
-    ["consultant","desk","整理资料","左侧的 5 份原件已分类。向下看 8 轮实测对话，了解顾问怎样调整分析计划。","打开工作白板"],
-    ["consultant","board","梳理思路","上排是问题，下排是步骤。点击绿色结果可查看每一步的做法和原文依据。","核对原始数据"],
-    ["consultant","data","确认口径","体验数据已预填。一次性投入 1.2 亿元，单辆贡献 4,000 元，基准增量 36,000 辆。","确认并计算"],
-    ["consultant","code","检查计算","回本线是 30,000 辆。系统会比对原件和计算结果，完全一致时采用原案例的独立复核记录。","查看报告与复核"],
-    ["consultant","report","审阅报告","基准净贡献为 +2,400 万元。可切换上方标签追溯依据，选中原文可添加批注。","体验项目沟通"],
-    ["consultant","chat","选择参与者","已选项目经理。勾选其他角色可扩大讨论范围，只保留自己即可私下提问。","创建对话并留言"],
-    ["consultant","report","顾问送审","确认报告、计算逻辑和复核记录，将这个版本交给项目经理。","提交并切换至经理"],
-    ["manager","overview","经理审阅","下方已填好审阅意见。批准后，委员会将收到这一版报告。","批准并进入委员会"],
-    ["committee","overview","比较下行情景","批准稿采用 36,000 辆。用原件中的下行情景试算，观察建议如何变化。","试算 24,000 辆"],
-    ["committee","overview","确认最终结论","下行情景比回本线低 6,000 辆，净贡献为 −2,400 万元。仅锁定当前体验副本。","确认并锁定副本"],
-    ["consultant","files","生成交付文件","回到顾问身份。按照委员会确认的结论生成汇报、报告和提纲。","生成交付文件"],
-    ["consultant","files","交付成果","可先下载文件检查。发送只发生在本副本内，经理和委员会将分别签收。","发送给两方"],
-    ["manager","files","项目经理签收","检查顾问发送的最终版本，确认收到交付文件。","经理签收"],
-    ["committee","files","委员会签收","完成最后一次签收，副本将自动归入已完成项目。","签收并完成项目"],
-    ["consultant","journey","体验完成","从这里回看建项、工作台、计算、沟通、批准和两方签收。副本可在已完成项目中再次打开。","结束引导"]
+    ["consultant","new","设置项目 API","先选择全项目共用的 API。项目名称和问题已填好，创建后将进入空白工作台。","创建项目"],
+    ["consultant","desk","导入原始资料","现在还没有资料、白板或对话。点击下方“添加示例资料”，开始搭建。","添加示例资料"],
+    ["consultant","desk","整理项目资料","分类要求已填入输入框，请阅读后亲自点击发送。","发送分类要求"],
+    ["consultant","desk","写下分析想法","想法已填好。发送后才会出现在白板中，可以修改这些想法。","发送分析想法"],
+    ["consultant","desk","规划工作流程","现在只有想法。发送下方要求后，白板才会生成三个待执行步骤。","发送流程要求"],
+    ["consultant","desk","执行第一步","要求已填好。请发送，查看财务输入的来源和单位。","发送第一步"],
+    ["consultant","desk","执行第二步","请发送，比较基准与下行销量，查看回本线和净贡献。","发送第二步"],
+    ["consultant","desk","执行第三步","请发送，梳理证据缺口。全国零售和部分月资料的适用范围需要单独确认。","发送第三步"],
+    ["consultant","data","确认关键数据","核对清单已填好。勾选确认后，点击页面中的“保存核对”。","查看核对操作"],
+    ["consultant","code","执行代码与独立复核","检查代码和计算范围，点击下方“执行代码并复核”。体验按原件重新计算，并标明历史独立复核记录。","查看计算操作"],
+    ["consultant","report","审阅项目报告","报告现在已经生成。可查看依据、选中文字批注，或打开工作台继续调整。","继续体验送审"],
+    ["consultant","report","顾问提交送审","点击报告页面的“提交给项目经理”。项目沟通和批注始终可以单独使用。","找到送审按钮"],
+    ["manager","overview","项目经理审阅","审阅说明已填好。请点击页面上的“批准并提供给委员会”，也可以退回修改。","找到审阅操作"],
+    ["committee","overview","委员会试算","将销量改为 24,000 辆并点击“试算”。报告会展示 −2,400 万元的净贡献。","找到试算操作"],
+    ["committee","overview","委员会确认","确认当前下行情景后，点击页面上的“确认最终版本”。","找到确认按钮"],
+    ["consultant","files","生成交付成果","点击文件页面的“生成最终交付文件”，得到报告、汇报和提纲。","找到生成按钮"],
+    ["consultant","files","顾问交付","检查文件后，点击“发送给项目经理和委员会”。","找到交付按钮"],
+    ["manager","files","项目经理签收","文件页面提供独立的确认按钮，请检查后点击签收。","找到签收按钮"],
+    ["committee","files","委员会签收","请点击文件页面的确认按钮。两方签收后，项目才会结束。","找到签收按钮"],
+    ["consultant","journey","项目完成","可回看从空白建项开始的每次发送、白板变化、核验、审批和交付。","结束体验"]
   ];
-  const tourKey=id=>"fieldnote-tour:"+id;
+  const tourKey=id=>"fieldnote-build:"+id;
+  const activeTour=()=>guide&&!guide.paused&&guide.id===s.project?.id&&s.project.guided_from_zero;
   function coach(){
     if(!guide||guide.id!==(s.project?.id||""))return "";
     const [role,view,title,body,label]=tourSteps[guide.step];
     if(guide.paused)return '<button class="tour-resume" data-tour="resume">继续体验 · '+title+' →</button>';
-    const here=!guide.id||s.role===role&&(view==="board"?activeWorkspaceView()==="desk"&&desk.board:view===activeWorkspaceView()&&(view!=="desk"||!desk.board));
-    return '<section class="coach" aria-label="体验引导"><div class="tour-index">'+(guide.step+1)+' / '+tourSteps.length+'</div><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+'</p></div><div class="tour-actions"><button data-tour="'+(here?"next":"resume")+'" class="button-primary">'+(here?label:"回到这一步")+' →</button>'+
-      (guide.step===15?"":'<button class="text-button" data-tour="pause">'+(guide.id?"暂停":"退出")+'</button>')+'</div></section>';
+    const current=!guide.id||s.role===role&&activeWorkspaceView()===view;
+    const button=guide.step===0?"查看 API 设置":current?(tourPrompts[guide.step]?"到输入框发送":label):"回到当前步骤";
+    return '<section class="coach" aria-label="体验引导"><span class="tour-index">'+(guide.step+1)+' / '+tourSteps.length+'</span><div><strong>'+roles[role][0]+' · '+title+'</strong><p>'+body+'</p></div><div class="tour-actions"><button type="button" data-tour="'+(current?"locate":"resume")+'" class="button-secondary">'+button+' →</button><button type="button" class="text-button" data-tour="pause">'+(guide.id?"暂停":"退出")+'</button></div></section>';
   }
-  function saveTour(){
-    if(guide?.id)localStorage.setItem(tourKey(guide.id),JSON.stringify(guide));
-  }
+  function saveTour(){if(guide?.id)localStorage.setItem(tourKey(guide.id),JSON.stringify(guide));}
   function restoreTour(id){
     guide=null;
-    if(!s.project.example_copy)return;
-    try{
-      const g=JSON.parse(localStorage.getItem(tourKey(id)));
-      if(g?.id===id&&Number.isInteger(g.step)&&tourSteps[g.step])guide=g;
-    }catch{}
+    if(!s.project.guided_from_zero)return;
+    try{guide=JSON.parse(localStorage.getItem(tourKey(id)));}catch{}
+    if(!guide&&!s.final_report?.completed_at)guide={id,step:s.project.tour_stage||1};
+    if(guide&&(!tourSteps[guide.step]||guide.id!==id))guide=null;
   }
   function guideStep(){
     if(!guide?.id)return 0;
     const f=s.final_report;
-    if(f)return f.completed_at?15:!f.exported_at?11:!f.sent_at?12:!f.receipts?.manager?13:14;
-    if(s.progress.stage==="approved")return s.committee_report?.assessment?.sales_units===24000?10:9;
-    if(s.progress.stage==="pending")return 8;
-    if(s.pipeline?.status==="verified")return Math.min(7,Math.max(5,guide.step));
-    if(s.pipeline?.status==="confirmed")return 4;
-    return Math.min(3,guide.step);
+    if(f)return f.completed_at?19:!f.exported_at?15:!f.sent_at?16:!f.receipts?.manager?17:18;
+    if(s.progress.stage==="approved")return guide.step===14?14:13;
+    if(s.progress.stage==="pending")return 12;
+    if(s.pipeline?.status==="verified")return guide.step>=11?11:10;
+    if(s.pipeline?.status==="confirmed")return 9;
+    return s.project.tour_stage||1;
   }
   async function openDraftDemo(){
     if(openingDemo)return;
@@ -937,128 +968,84 @@
     try{
       template=await api("/api/demo-template");
       if(s.page!=="home")return;
-      leaveProject("projects");s.role=null;
-      guide={id:"",step:0};
-      projectsPage();history.replaceState(null,"","?tour=start");
+      leaveProject("projects");s.role=null;guide={id:"",step:0};projectsPage();
+      history.replaceState(null,"","?tour=start");
     }finally{openingDemo=false;}
   }
   function tourForm(){
     const form=root.querySelector("#create-project");
-    form.querySelectorAll("label small,details summary span").forEach(n=>n.remove());
-    for(const field of ["title","question","description"]){
-      form.elements[field].value=template[field];form.elements[field].readOnly=true;
-    }
-    form.querySelector("details").open=true;
-    form.querySelector(".api-fields").closest("details").remove();
-    form.querySelector(".create-files").innerHTML='<h2>项目资料 · 已备好</h2><div class="tour-files">'+template.files.map(name=>'<span>'+railIcon("report")+esc(name.split("/").at(-1))+'</span>').join("")+'</div><small>已附 '+template.source_links.length+' 条协会原文链接 · 使用原案例的模拟数据</small>';
-    form.querySelector(".create-actions").innerHTML='<span>体验副本独立保存，原项目保持不变。</span><button type="submit" class="button-primary">创建并进入工作台 →</button>';
-    root.querySelector(".create-intro").innerHTML='<h1>新建咨询项目</h1>'+coach();
+    for(const field of ["title","question","description"]){form.elements[field].value=template[field];form.elements[field].readOnly=true;}
+    form.querySelector(".create-files").innerHTML='<h2>项目资料</h2><p class="empty-note">先建立空白项目，下一步由你点击导入示例原件。</p>';
+    form.querySelector(".create-actions").innerHTML='<span>本次操作只创建空白体验副本。</span><button type="submit" class="button-primary">创建空白项目 →</button>';
+    root.querySelector(".create-intro").innerHTML='<h1>从零搭建咨询项目</h1>'+coach();
   }
   function prefill(){
-    if(!guide||guide.paused||guide.id!==s.project?.id||!s.project.example_copy)return;
-    if(guide.step===3||guide.step===4){
-      root.querySelectorAll('[data-ledger-field="confirmed"],#pipeline-confirm,#ledger-all').forEach(el=>el.checked=true);
-      const scope=root.querySelector("#pipeline-scope");if(scope&&!scope.value)scope.value=guide.scope;
+    if(!activeTour())return;
+    const n=guide.step;
+    if(tourPrompts[n]){
+      const input=root.querySelector("#desk-form textarea");
+      if(input&&!input.value.trim()){input.value=tourPrompts[n];desk.draft=input.value;}
     }
-    if(guide.step===6&&qaOpen){
-      const form=root.querySelector("#qa-create");
-      if(form&&!form.dataset.ready)form.closest("#team-create").open=true;
-      if(form&&!form.dataset.ready){
-        form.dataset.ready="true";form.elements.title.value="车型增量与口径确认";
-        form.querySelector('[value="manager"]').checked=true;
-        form.querySelector("fieldset").insertAdjacentHTML("beforebegin",'<label>体验留言<textarea name="sample" rows="2" maxlength="1000" required>请核实三年累计增量销量的依据，M03 是部分月数据，请保持单列。</textarea></label>');
-        form.querySelector(".button-primary").textContent="创建对话并留言";
-      }
+    if(n===8||n===9){
+      root.querySelectorAll('[data-ledger-field="confirmed"],#ledger-all').forEach(el=>el.checked=true);
+      const scope=root.querySelector("#pipeline-scope");
+      if(scope&&!scope.value)scope.value=template?.scope_note||guide.scope||"";
+      if(n===9)root.querySelectorAll("#pipeline-confirm").forEach(el=>el.checked=true);
     }
     const note=root.querySelector('#manager-review [name="note"]');
-    if(guide.step===8&&note&&!note.value)note.value="财务计算与部分月口径已核对，车型增量证据作为立项前条件。";
+    if(n===12&&note&&!note.value)note.value="财务计算与部分月口径已核对，车型增量证据作为立项前条件。";
+    if(n===13){const input=root.querySelector("#committee-sales-units");if(input)input.value=24000;}
+    if(n===9){
+      const button=root.querySelector('[data-pipeline-action="generate"]');
+      if(button){button.dataset.pipelineAction="tour-review";button.textContent="执行代码并复核";}
+    }
   }
   async function visitStep(){
-    const g=guide;
-    if(!g?.id||s.project?.id!==g.id)return;
-    g.paused=false;
-    if(s.role!=="consultant"&&tourSteps[g.step][0]==="consultant"&&g.step<8)await enterRole("consultant");
-    if(guide!==g||s.project?.id!==g.id)return;
-    g.step=guideStep();saveTour();
+    const g=guide;if(!g?.id||s.project?.id!==g.id)return;
+    g.paused=false;g.step=guideStep();saveTour();
     const [role,view]=tourSteps[g.step];
     if(s.role!==role)await enterRole(role);
     if(guide!==g||s.project?.id!==g.id)return;
-    desk.board=view==="board";desk.full=false;desk.fromStart=true;desk.inspect=null;desk.preview=null;
-    if(view==="chat"){composeOpen=true;msgOpen=false;qaCreating=true;}
-    await goWorkspace(desk.board?"desk":view);
-    if(g!==guide)return;
+    desk.board=false;desk.full=false;desk.fromStart=true;desk.preview=null;
+    desk.draft=tourPrompts[g.step]||"";
+    await goWorkspace(view);
     prefill();
-    if(g.step===8)root.querySelector("#manager-review")?.scrollIntoView({block:"center"});
-
+  }
+  async function tourDid(kind){
+    if(!activeTour())return false;
+    const expected={upload:1,confirm:8,review:9,submit:11,approve:12,trial:13,lock:14,export:15,send:16,ackManager:17,ackCommittee:18};
+    if(expected[kind]!==guide.step)return false;
+    guide.step++;saveTour();await visitStep();return true;
+  }
+  async function guidedBuild(stage,text=""){
+    const g=guide;if(!activeTour()||tourBusy)return;
+    tourBusy=true;desk.busy=true;paintDesk();
+    try{
+      const response=await api("/api/demo-build","POST",{stage,text,revision:s.workbench.revision});
+      if(guide!==g)return;
+      Object.assign(s,response);if(stage===2)desk.grouped=true;g.step=stage+1;saveTour();desk.busy=false;
+      await visitStep();
+    }catch(e){toast(e.message,true);}
+    finally{tourBusy=false;desk.busy=false;paintDesk();}
   }
   async function tourAction(kind){
-    if(tourBusy||!guide)return;
-    const g=guide;
-    if(kind==="pause"){
-      if(!g.id){leaveProject("home");return refreshProjectOverview();}
-      g.paused=true;saveTour();render();return;
+    const g=guide;if(!g)return;
+    if(kind==="pause"){if(!g.id){leaveProject("home");return refreshProjectOverview();}g.paused=true;saveTour();render();return;}
+    if(kind==="resume")return visitStep();
+    if(kind==="locate"){
+      if(g.step===0){root.querySelector(".project-api-setup")?.scrollIntoView({block:"center"});return;}
+      if(g.step===10){g.step=11;saveTour();return visitStep();}
+      if(g.step===19){localStorage.removeItem(tourKey(g.id));guide=null;render();return;}
+      const selectors={1:"[data-guide-upload]",8:"#pipeline-confirm",9:"#pipeline-code",11:'[data-action="submit-generated"]',12:"#manager-review",13:"#committee-sales-units",14:'[data-action="committee-confirm"]',15:'[data-action="final-export"]',16:'[data-action="final-send"]',17:'[data-action="final-ack"]',18:'[data-action="final-ack"]'};
+      const el=root.querySelector(tourPrompts[g.step]?"#desk-form textarea":selectors[g.step]);
+      if(el){el.scrollIntoView({block:"center"});el.focus({preventScroll:true});}
     }
-    tourBusy=true;
-    const lock=()=>root.querySelectorAll("[data-tour],.tour-start button").forEach(b=>b.disabled=true);
-    lock();
-    try{
-      if(kind==="resume"){await visitStep();return;}
-      if(!g.id){
-        const response=await api("/api/demo-project","POST",{role:"consultant"});
-        if(guide!==g)return;
-        g.id=response.project.id;g.step=1;g.scope=template.scope_note;saveTour();
-        await openProject(g.id,"consultant");return;
-      }
-      if(g.id!==s.project.id||!s.project.example_copy)return;
-      if(g.step===15){localStorage.removeItem(tourKey(g.id));guide=null;render();return;}
-      if(g.step!==guideStep()||s.role!==tourSteps[g.step][0]){await visitStep();return;}
-      const pid=g.id,role=s.role,n=g.step;
-      const post=(path,body={})=>api("/api/"+path,"POST",{...body,project_id:pid,role});
-      const r=s.pipeline,f=s.final_report;
-      await saved;
-      if(guide!==g)return;
-      if(n===3){
-        const result=await post("pipeline",{action:"confirm",revision:r.revision,facts:readLedger(),confirmed:root.querySelector("#pipeline-confirm").checked,code:r.code,scope_note:root.querySelector("#pipeline-scope").value});
-        if(guide===g)s.pipeline=result;
-      }
-      if(n===4){
-        if(root.querySelector("#pipeline-code").value!==r.code||root.querySelector("#pipeline-scope").value!==r.scope_note||!root.querySelector("#pipeline-confirm").checked)throw Error("修改过的内容需要重新核验。请暂停引导后执行计算与复核。");
-        const result=await post("demo-review",{revision:r.revision});if(guide===g)Object.assign(s,result);
-      }
-      if(n===6){
-        const form=root.querySelector("#qa-create"),data=new FormData(form);
-        if(!form.reportValidity())return;
-        if(!g.chat){
-          const {chat}=await post("project-qa",{action:"create",title:data.get("title"),participants:data.getAll("participants")});
-          g.chat=chat.id;saveTour();
-        }
-        await post("project-qa",{action:"message",chat_id:g.chat,question:data.get("sample")});
-        qaChatId=g.chat;
-      }
-      if(n===7)await post("research/submit-generated");
-      if(n===8){
-        const form=root.querySelector("#manager-review");
-        if(!form?.reportValidity())return;
-        await post("manager-review",{...Object.fromEntries(new FormData(form)),action:"approve",review_id:s.manager_review.id});
-      }
-      if(n===9)await post("committee-sales",{review_id:s.approved_report.id,sales_units:24000});
-      if(n===10){
-        if(root.querySelector("#committee-sales-units")?.valueAsNumber!==24000)throw Error("体验副本按 24,000 辆锁定。请恢复该数值，或暂停引导以使用自己的试算。");
-        await post("committee-confirm",{review_id:s.approved_report.id,sales_units:24000});
-      }
-      if(n===11)await post("final-export",{final_id:f.id,pages:await exportReportLayout(f)});
-      if(n===12)await post("final-send",{final_id:f.id});
-      if(n===13||n===14)await post("final-ack",{final_id:f.id});
-      if(guide!==g)return;
-      g.step++;saveTour();
-      if(n>=7)await openProject(pid,tourSteps[g.step][0]);
-      else await visitStep();
-    }catch(err){toast(err.message,true);}
-    finally{tourBusy=false;root.querySelectorAll("[data-tour],.tour-start button").forEach(b=>b.disabled=false);}
   }
   document.addEventListener("click",e=>{
     const button=e.target.closest("[data-tour]");
     if(button){e.preventDefault();e.stopImmediatePropagation();void tourAction(button.dataset.tour);}
+    const upload=e.target.closest("[data-guide-upload]");
+    if(upload){e.preventDefault();void guidedBuild(1);}
   },true);
 
   async function refreshProjectOverview() {
@@ -1077,7 +1064,7 @@
       '<form id="create-project" class="create-form"><section class="create-fields" aria-label="项目设定">'+
       '<label>项目名称 <small>选填，可自动命名</small><input name="title" maxlength="100" placeholder="例如：2028 年燃油 SUV 改款立项评估"></label>'+
       '<label>研究问题与汇报要求<textarea name="question" rows="3" maxlength="1000" placeholder="客户需要做什么决定？你希望报告回答什么？"></textarea></label>'+
-      '<details><summary>补充项目说明 <span>选填</span></summary><label class="sr-only" for="project-description">项目说明</label><textarea id="project-description" name="description" rows="2" placeholder="受众、项目背景或审阅重点"></textarea></details><details><summary>项目 API <span>选填 · 默认使用系统模型</span></summary>'+apiFields()+'</details></section>'+
+      '<section class="project-api-setup"><h2>项目 API</h2><p>全项目共用，顾问、项目经理和委员会均使用这里的设置。</p><details class="api-config"><summary>使用系统 API · 展开可设置自有 API</summary>'+apiFields()+'</details><small>创建后仍可在项目顶部查看和调整。</small></section><details><summary>补充项目说明 <span>选填</span></summary><label class="sr-only" for="project-description">项目说明</label><textarea id="project-description" name="description" rows="2" placeholder="受众、项目背景或审阅重点"></textarea></details></section>'+
       '<section class="create-files" aria-labelledby="create-files-heading"><h2 id="create-files-heading">项目资料</h2><div class="upload-zone" id="project-drop"><span class="upload-symbol" aria-hidden="true">↑</span><div><strong>拖入原始资料</strong><small>支持文本、表格、Word、PDF、PPT 和 JSON，无需整理成固定格式。</small></div><div class="upload-choices"><label class="upload-choice">选择文件<input id="project-files" type="file" multiple accept=".json,.md,.txt,.csv,.tsv,.html,.htm,.xml,.pptx,.docx,.xlsx,.pdf"></label><label class="upload-choice">选择文件夹<input id="project-folder" type="file" webkitdirectory multiple></label></div></div>'+
       '<div id="folder-preview" class="upload-list" aria-live="polite"></div>'+
       '<details class="optional-resources"><summary>网页链接与 PPT 模板（选填）</summary><div class="project-link-fields"><label for="project-source-links">网页链接 <small>选填</small></label><div class="project-link-entry"><input id="project-source-links" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="粘贴网页链接" aria-describedby="project-link-hint"><button type="button" class="upload-choice" data-action="add-source-link">添加</button></div><small id="project-link-hint" role="status">最多添加 20 个，创建后可在「原始资料」查看。</small><div id="project-link-list" class="upload-list" aria-label="已添加的网页链接"></div></div>'+
@@ -1167,7 +1154,7 @@
     const report=shownReport();
     const sales=s.role==="consultant"&&resultTab==="images"?liveSalesForm(true):"";
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(sales)+
-      '<div class="result-wrap"><section class="result-content" id="result-content"></section><section class="result-exports"></section></div></main>';
+      '<div class="result-wrap">'+(annotationOrigin?'<div class="origin-banner"><span>批注原文 · '+esc(annotationOriginLabel)+'</span>'+route("report","返回当前报告")+(s.role==="consultant"&&!s.final_report?route("edit","修改当前报告"):"")+'</div>':"")+'<section class="result-content" id="result-content"></section><section class="result-exports"></section></div></main>';
     renderBaseContent();
   }
 
@@ -1177,7 +1164,8 @@
     if(!content)return;
     const report=shownReport(),general=generalProject(report);
     let html="";
-    if(s.role!=="consultant"&&!reviewReady())html=pageHeading("等待上一步提交","现在可以通过项目沟通联系参与者。");
+    if(resultTab==="annotations")html=annotationList();
+    else if(s.role!=="consultant"&&!reviewReady())html=pageHeading("等待上一步提交","现在可以通过项目沟通联系参与者。");
     else if(s.role!=="consultant"&&["files","history"].includes(resultTab))html=reviewMaterial(resultTab);
     else if(resultTab==="journey")html=journey();
     else if(resultTab==="ledger")html=ledgerMarkup();
@@ -1188,6 +1176,7 @@
     else if(resultTab==="final")html=finalPanel();
     else if(resultTab==="todo")html=consultantTodo();
     else if(resultTab==="project-work")html=consultantProjectWork();
+    else if(resultTab==="images"&&s.project.guided_from_zero&&s.pipeline?.status!=="verified"&&!s.final_report&&!s.manager_review)html=pageHeading("报告尚未生成","先在工作台逐步处理资料，再核验输入、运行代码与复核。")+route("desk","回到工作台","button-primary");
     else if(resultTab==="images")html=(s.role==="consultant"&&!s.final_report?'<div class="report-workbar"><div><h1>展示区</h1><p>选中文字批注后，回工作区处理。</p></div><div><button class="button-secondary" data-workspace-view="desk">返回工作区</button><button class="button-secondary" data-workspace-view="edit">编辑报告</button><button class="button-secondary" data-workspace-view="data">核对数据</button>'+sendForReviewButton()+'</div></div>':'')+
       (report.assessment||general?reportImageViewer():artifactGroup(s.submissions?.results,"汇报结果","result"));
     else if(resultTab==="reasoning")html=pageHeading("推导过程","查看上游输入、执行公式与结论之间的关系。")+baseReasoning(report.nodes||s.nodes);
@@ -1199,12 +1188,12 @@
     const current=content.querySelector('.show-tabs [aria-current="page"]');
     if(current)current.parentElement.scrollLeft=Math.max(0,current.offsetLeft-current.parentElement.clientWidth+current.offsetWidth+18);
     if(resultTab==="images"&&(report.assessment||general))showReportImages(report);
-    if(guide?.step===5&&!guide.paused&&resultTab==="images")content.querySelector(".show-tabs")?.insertAdjacentHTML("afterend",pipelineCheckMarkup());
+    if(activeTour()&&guide.step>=10&&resultTab==="images")content.querySelector(".show-tabs")?.insertAdjacentHTML("afterend",pipelineCheckMarkup());
     prefill();
     if(s.project.demo_archive&&!qaOpen)content.querySelectorAll("form:not(#search-form),[data-forward],[data-qa-forward]").forEach(n=>n.remove());
     const downloads=root.querySelector(".result-exports");
     downloads.hidden=resultTab!=="images"||!reviewReady();
-    downloads.innerHTML=downloads.hidden?"":reportDownloads();
+    downloads.innerHTML=downloads.hidden?"":(deliveryAction()?'<div class="delivery-inline">'+deliveryAction()+'</div>':"")+reportDownloads();
     highlightResult();showInlineComment();prepareContentAnchors();
     root.querySelectorAll("[data-workspace-view]").forEach(b=>{
       if(b.classList.contains("rail-destination")){b.classList.toggle("current",b.dataset.workspaceView===activeWorkspaceView());b.setAttribute("aria-current",b.dataset.workspaceView===activeWorkspaceView()?"page":"false");}
@@ -1269,56 +1258,50 @@
     renderQuestionContent();
   }
 
-  function renderQuestionContent() {
-    const content=root.querySelector("#qa-workspace");
-    if(!content) return;
-    const chat=currentChat();
-    const creating='<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：确认本次分析范围"></label>'+
-      '<fieldset><legend>谁能看到这段对话？</legend><p class="audience-hint">默认仅当前身份可见。勾选其他身份后，参与者可共同提问、查看助手答复。</p>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
-      '</fieldset><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
-    const messages=chat?.messages.map(({role,text,answer,forwarded_from},index)=>'<article class="qa-turn'+(questionUnread(chat,index)?' qa-unread-reply':'')+'"><div class="qa-question"><small>'+esc(roles[role]?.[0]||role)+'</small><p>'+esc(text)+'</p><button class="text-button" data-qa-forward="'+index+'">转发</button>'+(forwarded_from?'<small>转发自 '+esc(roles[forwarded_from.role]?.[0]||forwarded_from.role)+' · '+esc(forwarded_from.created_at)+'</small>':'')+'</div>'+
-      (answer?'<div class="qa-answer"><header><strong>项目助手答复</strong><small>'+esc(answer.basis)+'</small></header>'+
-      answerParagraphs(answer).map(paragraph=>'<p>'+esc(paragraph)+'</p>').join("")+
-      (answer.references.length?'<details class="qa-references"><summary>回答依据 · '+answer.references.length+'</summary>'+answer.references.map(questionReference).join("")+'</details>':'')+
-      '</div>':'')+'</article>').join("")||"";
-    const busy=chat&&qaPending.has(chat.id);
-    const thread=chat?'<div class="qa-thread">'+
-
-      (messages||'<p class="empty-note">对话已创建，可以提问或给参与者留言。</p>')+
-      '<form id="project-qa-form" class="qa-form"><label for="qa-question">'+(chat.participants.length===1?"仅自己可见":"共同查看 · "+chat.participants.map(k=>roles[k][0]).join("、"))+'</label><textarea id="qa-question" name="question" rows="3" maxlength="1000" required>'+esc(qaDrafts.get(qaDraftKey(chat))||"")+'</textarea>'+
-      '<div><button class="button-primary" value="ask" '+(busy?"disabled":"")+'>询问项目助手</button><button class="button-secondary" value="message" '+(busy?"disabled":"")+'>发送给参与者</button>'+
-      '<span id="qa-status" role="status">'+(busy?"正在处理…":"")+'</span></div></form></div>':"";
-    const conversations=qaChats.map(item=>{
-      const id="qa-conversation-"+esc(item.id);
-      const expanded=item.id===qaChatId;
-      const participants=item.participants.map(role=>esc(roles[role]?.[0]||role)).join("、");
-      return '<section class="qa-conversation"><h2><button type="button" data-qa-chat="'+esc(item.id)+'" aria-expanded="'+expanded+'" aria-controls="'+id+'">'+
-        '<span><strong>'+esc(item.title)+'</strong>'+(questionUnread(item)?'<span class="request-new-label">有新消息</span>':'')+'<small>'+participants+' · '+item.messages.length+' 条消息</small></span>'+
-        '<span class="qa-toggle-label" aria-hidden="true">'+(expanded?"收起":"展开")+'</span></button>'+(questionUnread(item)?'<button class="read-link" data-read-thread="'+esc(item.id)+'">标为已读</button>':'')+'</h2>'+
-        '<div id="'+id+'" '+(expanded?"":"hidden")+'>'+(expanded?thread:"")+'</div></section>';
-    }).join("");
-    const model=qaModel?.configured?"项目助手 · "+qaModel.model+" · 按参与者共同可见的项目资料回答":qaModel?"连接模型后可询问项目助手，团队消息始终可用。":"";
-    const newForm=content.querySelector("#team-create");
-    content.innerHTML='<header class="qa-page-head"><div><h1>项目沟通</h1><p id="qa-model-status">'+esc(model)+'</p></div><div class="chat-actions"><button class="read-link" data-action="read-all" '+(unreadAll()?"":"hidden")+'>✓ 全部标为已读</button>'+(s.role==="consultant"&&!s.project.demo_archive?'<button class="text-button" data-action="configure-qa">项目 API</button>':'')+'</div></header><p class="qa-error" role="status">'+esc(qaError)+'</p>'+
-      '<details id="team-msg" class="team-box" '+(msgOpen?"open":"")+'><summary>消息 '+chatBadge()+'</summary><div class="qa-conversations">'+(conversations||'<p class="empty-note">还没有项目对话。</p>')+'</div><div class="request-list">'+requestGroups(visibleRequests())+'</div></details>'+
-      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+'<h3>与项目助手或同事交流</h3>'+(s.project.demo_archive?'<p class="audience-hint">讨论单独保存，不改动已签收的报告与评审记录。</p>':"")+creating+(s.project.demo_archive?"":'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
-    if(s.project.demo_archive)content.querySelectorAll(".request-list form,.request-list [data-forward]").forEach(n=>n.remove());
-    if(newForm&&composeOpen&&qaCreating)content.querySelector("#team-create").replaceWith(newForm);
-    prefill();
+  function renderQuestionContent(){
+    const content=root.querySelector("#qa-workspace");if(!content)return;
+    if(!qaChatId&&!composeOpen&&qaChats.length)qaChatId=qaChats[0].id;
+    const chat=currentChat(),busy=chat&&qaPending.has(chat.id);
+    const people=items=>items.map(k=>roles[k][0]).join("、");
+    const list=qaChats.map(c=>'<button type="button" class="discussion-item '+(c.id===qaChatId&&!composeOpen?"current":"")+'" data-qa-chat="'+esc(c.id)+'"><strong>'+esc(c.title)+(questionUnread(c)?'<i aria-label="未读"></i>':"")+'</strong><small>'+esc(c.participants.length===1?"当前身份可见":people(c.participants))+'</small></button>').join("");
+    const create='<form id="qa-create" class="discussion-create"><h2>新建项目对话</h2><label>对话名称<input name="title" maxlength="80" placeholder="想讨论什么？" required></label><fieldset><legend>参与者</legend>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+'</fieldset><p class="audience-hint">只选择自己时，仅当前身份可见。共同讨论的参与者可以看到提问和助手答复。</p><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>';
+    const messages=chat?.messages.map((m,i)=>'<article class="discussion-turn '+(m.role===s.role?"mine":"")+'"><div class="discussion-message"><header><small>'+esc(roles[m.role][0])+'</small><button type="button" class="text-button" data-qa-forward="'+i+'" aria-label="转发这条消息">转发</button></header><p>'+esc(m.text)+'</p>'+(m.forwarded_from?'<small>转发自 '+esc(m.forwarded_from.title)+'</small>':"")+'</div>'+(m.answer?'<div class="discussion-answer"><strong>项目助手</strong>'+answerParagraphs(m.answer).map(t=>'<p>'+esc(t)+'</p>').join("")+(m.answer.references?.length?'<details class="qa-references"><summary>查看依据 · '+m.answer.references.length+'</summary>'+m.answer.references.map(questionReference).join("")+'</details>':"")+'</div>':"")+'</article>').join("")||"";
+    const thread=chat?'<header class="discussion-heading"><div><h2>'+esc(chat.title)+'</h2><small>'+esc(people(chat.participants))+' · '+(chat.participants.length===1?"当前身份可见":"共同查看")+'</small></div>'+(questionUnread(chat)?'<button type="button" class="text-button" data-read-thread="'+esc(chat.id)+'">标为已读</button>':"")+'</header><div class="discussion-log">'+(messages||'<div class="discussion-empty"><strong>开始讨论这个项目</strong><p>项目助手会结合当前参与者可见的资料回答。</p></div>')+'</div><form id="project-qa-form" class="discussion-composer"><textarea id="qa-question" name="question" rows="3" maxlength="1000" placeholder="输入项目问题或给参与者留言…" required>'+esc(qaDrafts.get(qaDraftKey(chat))||"")+'</textarea><footer><label><select name="mode" aria-label="发送方式"><option value="ask">请项目助手回答</option><option value="message">仅向参与者留言</option></select></label><span id="qa-status" role="status">'+(busy?"正在核对项目依据…":"")+'</span><button class="button-primary" '+(busy?"disabled":"")+'>发送 ↑</button></footer></form>':'<div class="discussion-empty"><h2>项目沟通</h2><p>新建一段对话，选择自己或一起讨论的同事。</p><button class="button-primary" data-action="new-qa-chat">新建对话</button></div>';
+    content.innerHTML='<header class="qa-page-head"><h1>项目沟通</h1><button class="text-button" data-action="read-all" '+(unreadAll()?"":"hidden")+'>全部标为已读</button></header><p class="qa-error" role="status">'+esc(qaError)+'</p><div class="discussion-layout"><aside class="discussion-sidebar"><button class="button-secondary discussion-new" data-action="new-qa-chat">＋ 新建对话</button>'+list+'</aside><section class="discussion-main">'+(composeOpen?create:thread)+'</section></div>';
   }
 
   function apiFields(model={}){
-    return '<div class="api-fields"><p>全项目共用主模型。启用后，相关原件、工作记录和问题会发送到所填服务。请使用获准的服务和限额密钥。</p>'+
+    return '<div class="api-fields"><p>填写后，全项目成员的工作台、项目助手和讨论共用此 API。独立复核继续使用不同的模型。</p>'+
       '<label>服务地址<input type="url" name="base_url" value="'+esc(model.base_url||"")+'" placeholder="https://api.openai.com/v1"></label>'+
       '<label>主模型 ID<input name="model" value="'+esc(model.custom?model.model:"")+'" placeholder="服务商提供的模型名称"></label>'+
       '<label>独立复核模型 ID<input name="reviewer" value="'+esc(model.reviewer||"")+'" placeholder="选填，留空沿用系统复核模型"></label>'+
-      '<label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="仅在服务运行期间保存，重启后需重填"></label></div>';
+      '<label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="已保存的密钥可留空沿用"></label></div>';
+  }
+  async function createGuidedProject(form){
+    if(tourBusy)return;
+    tourBusy=true;
+    const button=form.querySelector('[type="submit"]');button.disabled=true;
+    try{
+      const values=Object.fromEntries(new FormData(form));
+      const config=Object.fromEntries(["base_url","model","api_key","reviewer"].map(k=>[k,values[k]?.trim()||""]));
+      const payload={role:"consultant"};
+      if(Object.values(config).some(Boolean)){
+        if(!config.base_url||!config.model||!config.api_key)throw Error("请补齐项目 API 的服务地址、主模型和密钥。");
+        payload.project_ai=config;
+      }
+      const g=guide,response=await api("/api/demo-project","POST",payload);
+      g.id=response.project.id;g.step=1;g.scope=template.scope_note;saveTour();
+      await openProject(g.id,"consultant");
+    }catch(e){toast(e.message,true);}
+    finally{tourBusy=false;button.disabled=false;}
   }
   async function showModelSettings() {
     const pid=s.project.id;
-    if(s.role!=="consultant"||s.project.demo_archive)return;
     const info=await api("/api/project-qa/status?project="+encodeURIComponent(pid));
-    if(document.querySelector("#qa-settings")||s.project?.id!==pid||s.role!=="consultant")return;
+    if(document.querySelector("#qa-settings")||s.project?.id!==pid)return;
+    if(s.role!=="consultant"||s.project.demo_archive){
+      document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog"><header><h2>全项目共用 API</h2><button class="close-button" data-action="close-dialog">×</button></header><p>主模型 '+esc(info.model||"尚未设置")+'</p><p>独立复核 '+esc(info.active_reviewer||"尚未设置")+'</p><p>三种身份共用此设置，由咨询顾问管理。</p></section></div>');return;
+    }
     document.body.insertAdjacentHTML("beforeend",'<div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="qa-settings-title">'+
       '<header><h2 id="qa-settings-title">项目 API</h2><button type="button" class="close-button" data-action="close-dialog" aria-label="关闭">×</button></header>'+
       '<form class="qa-form" id="qa-settings" autocomplete="off"><small>'+esc(info.custom?"项目专用":"系统默认")+' · '+esc(info.model||"未配置")+'　复核 · '+esc(info.active_reviewer||"未配置")+'</small>'+apiFields(info)+
@@ -1358,7 +1341,7 @@
     if(token!==qaRequest||s.project?.id!==project.id||s.role!==role) return;
     const context=project.id+":"+role;
     if(context===qaInboxContext&&JSON.stringify(listing.chats)===JSON.stringify(qaChats)&&JSON.stringify(model)===JSON.stringify(qaModel)) return;
-    const editing=qaOpen&&(root.querySelector("#qa-question")?.value||root.querySelector(".qa-references[open]")||root.querySelector(".request-list :focus"));
+    const editing=qaOpen&&((composeOpen&&root.querySelector('#qa-create input[name="title"]')?.value)||root.querySelector("#qa-question")?.value||root.querySelector(".qa-references[open]")||root.querySelector(".request-list :focus"));
     qaInboxContext=context;
     qaChats=listing.chats;
     qaModel=model;
@@ -1372,11 +1355,11 @@
     event.preventDefault();
     const form=event.target;
     const creating=form.id==="qa-create";
-    if(creating&&guide?.step===6&&!guide.paused)return tourAction("next");
+
     const chat=currentChat();
     const formData=new FormData(form);
     const id=s.project.id, role=s.role;
-    const action=creating?"create":event.submitter?.value||"ask";
+    const action=creating?"create":formData.get("mode")||event.submitter?.value||"ask";
     const draftKey=chat?qaDraftKey(chat):null;
     const pending=creating?"create":chat?.id;
     if(!pending||qaPending.has(pending)) return;
@@ -1479,7 +1462,7 @@
     qaChats=[];
     qaChatId=null;
     qaModel=null;
-    qaOpen=true;msgOpen=!(guide?.step===6&&!guide.paused);
+    qaOpen=true;msgOpen=true;
     render();
     window.scrollTo(0,0);
     void refreshQuestions().catch(error=>toast(error.message,true));
@@ -1604,7 +1587,7 @@
     if(wording) editor='<details class="wording-editor"><summary>修改措辞</summary><label>修改范围<select name="wording_field"><option value="recommendation">立项建议</option><option value="condition" '+(condition?"selected":"")+'>成立条件</option><option value="all">立项建议和成立条件</option></select></label><label>最终文字或替换指令<textarea name="wording_text" rows="2" maxlength="300" placeholder="直接填写最终文字，或输入「把旧词改为新词」"></textarea></label><small>统一替换会在所选范围内查找原词，并同步到报告和导出。</small><button class="button-primary" type="submit">应用到原版本</button></details>';
 
     const followup='<details class="wording-editor"><summary>记录处理方式</summary><label>后续怎么改或需核实什么<textarea name="note" rows="2" maxlength="1200">'+esc(item.review_note||"")+'</textarea></label><button class="button-secondary" type="button" data-followup="'+esc(item.id)+'">保存待处理说明</button><button class="button-secondary" type="button" data-reply-inline="'+esc(item.id)+'">发送回复</button></details>';
-    const form=s.role!=="consultant"&&(!item.resolved||repair)?'<form data-apply-base="'+esc(item.id)+'">'+editor+(!item.resolved?followup+'<button class="button-secondary" type="button" data-dismiss-base="'+esc(item.id)+'">维持现状</button>':'')+'</form>':'';
+    const form=s.role==="consultant"&&(!item.resolved||repair)?'<form data-apply-base="'+esc(item.id)+'">'+editor+(!item.resolved?followup+'<button class="button-secondary" type="button" data-dismiss-base="'+esc(item.id)+'">维持现状</button>':'')+'</form>':'';
     const revised=item.replacement_text?'<p class="revised-wording"><strong>最终措辞</strong> '+esc(item.replacement_text)+'</p>':'';
     return '<aside class="inline-comment graph-detail" aria-label="原位批注"><header><h2>原位批注</h2><button type="button" data-action="close-inline-comment">关闭</button></header><blockquote>'+esc(item.selected_text||item.target_label)+'</blockquote><p>'+esc(item.text)+'</p>'+form+revised+(item.reply?'<p class="trace-reply"><strong>回复</strong> '+esc(item.reply)+'</p>':'')+'</aside>';
   }
@@ -1613,7 +1596,7 @@
     root.querySelector(".inline-comment")?.remove();
     root.querySelector(".comment-origin")?.classList.remove("comment-origin");
     const item=s.comments.find(comment=>comment.id===openCommentId);
-    if(!item||resultTab==="comments") return;
+    if(!item||item.confirmed_at||item.resolved||resultTab==="comments") return;
     const targets=[...root.querySelectorAll('#result-content [data-node="'+CSS.escape(item.target_id)+'"]')];
     const target=targets.find(el=>item.selected_text&&el.textContent.includes(item.selected_text))||targets[0];
     if(resultTab!=="images")target?.classList.add("comment-origin");
@@ -1626,35 +1609,22 @@
         return;
       }
     }
-    if(container) container.insertAdjacentHTML("afterend",inlineComment(item));
-    else root.querySelector("#result-content").insertAdjacentHTML("afterbegin",inlineComment(item));
+    const note='<aside class="inline-comment"><header><strong>原文批注</strong><button class="text-button" data-action="close-inline-comment">关闭</button></header>'+commentCard(item)+'</aside>';
+    if(container) container.insertAdjacentHTML("afterend",note);
+    else root.querySelector("#result-content").insertAdjacentHTML("afterbegin",note);
   }
 
   async function openInlineComment(id) {
-    const item=s.comments.find(comment=>comment.id===id);
-    if(!item) return;
-    const version=s.versions.find(entry=>entry.id===(item.new_version_id||item.version_id));
-    const baseCase=version?.case_id||item.case_id;
-    closeQuestions();s.page="base";
-    if(s.role==="consultant"&&baseCase&&baseCase!==s.data.case_id) {
-      const query=new URLSearchParams({id:s.project.id,case:baseCase});
-      const response=await api("/api/project?"+query);
-      Object.assign(s,response,{role:s.role});
-    }
-    openCommentId=null; salesNeedsRefresh=false;
-    const original=["images","graph","sources","reasoning"].includes(item.section)?item.section:"reasoning";
-    resultTab=original;
-    if(s.role==="consultant") displayTab=original;
-    s.activeNode=original==="images"?"":item.target_id;
-    if(original==="images"){
-      const guessed=slideNodes.findIndex(nodes=>nodes.includes(item.target_id));
-      imageIndex=item.report_page??Math.max(0,guessed);
-    }
-    openCommentId=id;
+    const selected=s.comments.find(c=>c.id===id);if(!selected)return;
+    const origin=await api("/api/comment-origin?"+new URLSearchParams({project:s.project.id,role:s.role,comment:id}));
+    annotationOrigin=origin.report;annotationOriginLabel=origin.label;
+    closeQuestions();s.page="base";s.historyVersion=null;
+    const original=["images","graph","sources","reasoning"].includes(selected.section)?selected.section:"reasoning";
+    resultTab=original;openCommentId=id;s.activeNode=original==="images"?"":selected.target_id;
+    imageIndex=selected.report_page??Math.max(0,slideNodes.findIndex(nodes=>nodes.includes(selected.target_id)));
     render();
-    (root.querySelector(".comment-origin")?.closest(".slide-stage,.trace-step,.graph-node,.graph-detail")||root.querySelector(".inline-comment"))?.scrollIntoView({block:"center"});
+    (root.querySelector(".pin-area,.comment-origin")||root.querySelector(".inline-comment"))?.scrollIntoView({block:"center"});
   }
-
   function suggestedValue(text,node) {
     const unit=node==="sales"?"辆":node==="investment"||node==="contribution"?"元":null;
     if(!unit) return "";
@@ -1676,7 +1646,7 @@
     if(!box.width)return;
     const norm=t=>t.replace(/\s+/g,"");
     for(const c of s.comments){
-      if(!c.selected_text||c.report_page!=null&&c.report_page!==imageIndex||c.recipient&&!c.span)continue;
+      if(c.resolved||c.confirmed_at||!c.selected_text||c.report_page!=null&&c.report_page!==imageIndex||c.recipient&&!c.span)continue;
       if(s.historyVersion&&c.version_id&&c.version_id!==s.historyVersion.id)continue;
       const q=norm(c.selected_text);
       if(!q)continue;
@@ -2030,11 +2000,11 @@
   }
 
   function requestRecipient(item) {
-    return item.recipient || (["manager","committee"].includes(item.role)?"consultant":null);
+    return item.recipient || (["manager","committee"].includes(item.role)||item.selected_text?"consultant":null);
   }
 
   function requestStatus(item) {
-    if(item.confirmed_at) return "closed";
+    if(item.confirmed_at||item.resolved) return "closed";
     const recipient=requestRecipient(item);
     const messages=item.messages||[];
     if((messages.at(-1)?.role||(!messages.length&&item.reply?"consultant":null))===recipient) return "confirmation";
@@ -2082,7 +2052,7 @@
     const read=e.target.closest("[data-read-thread]");
     if(!read)return;
     markThread(qaChats.find(c=>c.id===read.dataset.readThread));
-    clearThreadIndicators(read.closest(".qa-conversation"));
+    const box=read.closest(".qa-conversation");if(box)clearThreadIndicators(box);renderQuestionContent();
     renderInboxBadge();
   });
   function markRequestRead(card) {
@@ -2128,16 +2098,16 @@
     const unread=isUnread(comment);
     const owner=s.role===comment.role;
     const ownerReply=owner&&!closed?'<form class="response-form" data-request-follow-up="'+id+'"><label>继续回复<textarea name="text" required maxlength="3000" rows="2" placeholder="可以追问或补充说明"></textarea></label><div class="review-links"><button class="button-secondary">发送回复</button>'+
-      '<button type="button" class="button-primary" data-confirm-request="'+id+'">确认已解决</button></div></form>':'';
-    const recipientReply=s.role===recipient&&!closed?replyForm(comment,messages.length?"继续回复":"回复发起人"):"";
+      '<button type="button" class="button-primary" data-confirm-request="'+id+'">结束批注</button></div></form>':'';
+    const recipientReply=s.role===recipient&&!owner&&!closed?replyForm(comment,messages.length?"继续回复":"回复发起人"):"";
     const subject={reminder:"进度提醒",idea:"新想法",materials:"索取资料",forward:"转发消息"}[comment.request_kind]||(comment.request_materials?"索取资料":comment.selected_text?"选区批注":"问题");
     return '<article class="comment-card'+(unread?' request-unread':'')+'" data-request-id="'+id+'" id="'+id+'"><header><span>'+esc(roles[comment.role][0])+' → '+esc(roles[recipient][0])+' · '+esc(subject)+'</span><span class="comment-state">'+(closed?"已解决":waiting?(owner?"待你确认":"待对方确认"):(s.role===recipient?"待你回复":"待对方回复"))+'</span>'+(unread?'<button class="request-new-label text-button" type="button" aria-label="将该消息标为已读">'+(incomingRevision(comment)>0?"有新回复":"未读")+'</button>':'')+'</header>'+
-      (comment.selected_text?'<blockquote>'+esc(comment.selected_text)+'</blockquote>':'')+(comment.text?'<p class="comment-body">'+esc(comment.text)+'</p>':'')+forwarded+forwardButton(comment)+history+ownerReply+recipientReply+'</article>';
+      (comment.selected_text?'<blockquote>'+esc(comment.selected_text)+'</blockquote>':'')+(comment.text?'<p class="comment-body">'+esc(comment.text)+'</p>':'')+forwarded+(!closed?forwardButton(comment):"")+(comment.selected_text?'<button type="button" class="origin-link" data-locate-comment="'+id+'">查看批注原文 ↗</button>':"")+history+ownerReply+recipientReply+'</article>';
   }
 
   function replyForm(comment,label="回复提交人") {
     const edit=s.role!=="consultant"||!comment.selected_text?'':'<details><summary>如需修改报告</summary><div class="response-grid"><label>处理方式<select name="disposition"><option value="reply">仅回复</option><option value="modified">在原版本修改</option></select></label><label>替换选中文字<textarea name="replacement_text" rows="2"></textarea></label></div></details>';
-    return '<form class="response-form" data-reply="'+esc(comment.id)+'"><label>'+label+'<textarea name="reply" required maxlength="3000"></textarea></label><label>补充资料（选填）<input name="files" type="file" multiple accept=".pdf,.pptx,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.txt,.md,.json"><small>附件随本条回复送达，合计最多 20 MB。</small></label>'+edit+'<button class="button-primary">发送回复</button></form>';
+    return '<form class="response-form" data-reply="'+esc(comment.id)+'"><label>'+label+'<textarea name="reply" required maxlength="3000"></textarea></label><details class="reply-attachments"><summary>附加资料</summary><label>补充资料<input name="files" type="file" multiple accept=".pdf,.pptx,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.txt,.md,.json"><small>附件随本条回复送达，合计最多 20 MB。</small></label></details>'+edit+'<button class="button-primary">发送回复</button></form>';
   }
 
   function commentInbox(filter) {
@@ -2151,7 +2121,7 @@
     if(!s.final_report&&!s.historyVersion&&s.role==="consultant"&&s.pipeline?.status!=="verified"){
       return s.pipeline?.job?.status==="running"?'<button class="button-secondary" disabled>报告生成与复核中</button>':'<button class="button-primary" data-workspace-view="data" title="先核对数据并通过独立复核">提交给项目经理 · 先核验</button>';
     }
-    if(s.final_report||!(s.submissions?.generated?.length||s.submissions?.results?.length)||s.historyVersion) return "";
+    if(s.final_report||!(s.pipeline?.status==="verified"||s.submissions?.generated?.length||s.submissions?.results?.length)||s.historyVersion) return "";
     const label=s.manager_review?"重新提交给项目经理":"提交给项目经理";
     return '<button class="button-primary" data-action="submit-generated">'+label+'</button>';
   }
@@ -2276,7 +2246,7 @@
     if(!a) return generalCommittee();
     const shown=(s.final_report||s.committee_report)?.assessment||a;
     const input=s.final_report?'<p class="final-locked">已确认销量 '+fmt(shown.sales_units)+' 辆 · 结果已锁定</p>':
-      '<form id="committee-sales" class="live-sales"><label for="committee-sales-units">三年累计增量销量</label><input id="committee-sales-units" name="units" type="number" min="0" max="999999999" step="1" value="'+shown.sales_units+'" required><span>辆</span></form>';
+      '<form id="committee-sales" class="live-sales"><label for="committee-sales-units">三年累计增量销量</label><input id="committee-sales-units" name="units" type="number" min="0" max="999999999" step="1" value="'+shown.sales_units+'" required><span>辆</span><button type="submit" class="button-secondary">试算</button></form>';
     const result='<div id="committee-result" aria-live="polite">'+committeeResult(shown)+'</div>';
     const confirm=!s.final_report&&s.progress?.stage==="approved"&&approved.data?'<button type="button" class="button-primary" data-action="committee-confirm">确认并锁定成果</button>':'';
     return title+panel("改款预算 "+fmt(shown.one_time_cost_yuan/10000)+" 万元","累计增量销量以维持现款为对照。",input+result+confirm)+
@@ -2299,7 +2269,7 @@
     highlightResult();
   }
 
-  function finalPanel(title="最终导出") {
+  function finalPanel(title="最终交付") {
     const final=s.final_report;
     if(!final) return "";
     const a=final.assessment;
@@ -2525,14 +2495,6 @@
       const manager=content.id==="manager-content";
       const start=range.startContainer.nodeType===Node.ELEMENT_NODE?range.startContainer:range.startContainer.parentElement;
       const block=start?.closest(base||manager?"[data-node]":"[data-annotation-anchor]");
-      if(s.role==="committee"&&!start.closest("#slide-text")){
-        const target=start?.closest("[data-node]");
-        if(target&&["committee-detail-content","committee-result"].includes(content.id)){
-          s.activeNode=target.dataset.node;
-          highlightResult();
-        }
-        return;
-      }
       const rect=range.getBoundingClientRect();
       const target=block?.closest("[data-node]")?.dataset.node||"input";
       s.selected={selected_text:text,anchor:block?.dataset.annotationAnchor||target,target_id:target,section:base?resultTab:s.section,report_page:base&&resultTab==="images"?imageIndex:null,version_id:s.historyVersion?.id||currentVersionId()};
@@ -2641,7 +2603,7 @@
     openRequestId=null;
     const response=await api("/api/project?id="+encodeURIComponent(id)+"&role="+role);
     Object.assign(s,response,{role,historyVersion:null,section:"summary",committee_report:response.committee_report||null});
-    resetDesk();restoreTour(id);
+    annotationOrigin=null;resetDesk();restoreTour(id);
     s.page=s.final_report?.completed_at?"archive":role==="consultant"?(s.manager_review?"base":"desk"):"work";
     resultTab="todo";managerTab="images";committeeTab="images";committeeUnits=null;committeeDetailsOpen=false;
     if(s.final_report?.completed_at){s.page="base";resultTab=role==="consultant"?"journey":"images";}
@@ -2708,7 +2670,7 @@
 
   async function createProject(event) {
     event.preventDefault();
-    if(guide?.step===0)return tourAction("next");
+    if(guide?.step===0)return createGuidedProject(event.target);
     const form=event.target;
     const status=form.querySelector("#create-status");
     const button=form.querySelector('[type="submit"]');
@@ -2818,7 +2780,7 @@
     Object.assign(s,result,{role:"consultant"});render();toast("材料已保存，可在项目待办送审。");
   }
   async function submitGeneratedResults() {
-    Object.assign(s,await api("/api/research/submit-generated","POST",{}));s.page="base";s.role="consultant";s.section="summary";resultTab="todo";render();window.scrollTo(0,0);toast("已提交给项目经理审阅。");
+    Object.assign(s,await api("/api/research/submit-generated","POST",{}));if(await tourDid("submit"))return;s.page="base";s.role="consultant";s.section="summary";resultTab="todo";render();window.scrollTo(0,0);toast("已提交给项目经理审阅。");
   }
   async function finalizeProject() {
     Object.assign(s,await api("/api/projects/finalize","POST",{}));render();toast("顾问已确认最终版本。");
@@ -2826,6 +2788,7 @@
   async function enterRole(role) {
     await salesUpdate;
     await saved;clearTimeout(pipelineTimer);
+    annotationOrigin=null;
     const archivePage=["archive","archive-results"].includes(s.page)?s.page:null;
     openRequestId=null;
     Object.assign(s,await api("/api/role","POST",{role,project_id:s.project.id}));
@@ -2876,7 +2839,7 @@
     if(!s.selected) return toast("请先从页面选择文字。",true);
     await salesUpdate;
     const role=s.role;
-    const result=await api("/api/comments","POST",{...Object.fromEntries(new FormData(event.target).entries()),...s.selected,role:role||"draft",project_id:s.project.id,case_id:s.data.case_id,sales_context:role==="committee"?committeeUnits:null});
+    const result=await api("/api/comments","POST",{...Object.fromEntries(new FormData(event.target).entries()),...s.selected,role:role||"draft",project_id:s.project.id,case_id:s.data.case_id,sales_context:role==="committee"?shownReport()?.assessment?.sales_units:null});
     if(result.comment) s.comments=[...s.comments.filter(item=>item.id!==result.comment.id),result.comment];
     else Object.assign(s,result,{role});
     s.selected=null;s.activeNode="";openCommentId=null;
@@ -2919,7 +2882,7 @@
     event.preventDefault();
     const form=new FormData(event.target);
     const role=s.role;
-    const result=await api("/api/comments","POST",{text:form.get("text"),recipient:form.get("recipient"),request_kind:form.get("kind"),request_materials:form.get("kind")==="materials",target_id:role==="manager"?"input":"recommendation",version_id:role==="manager"?currentVersionId():"",role,project_id:s.project.id,case_id:role==="manager"?s.data.case_id:"",sales_context:role==="committee"?committeeUnits:null});
+    const result=await api("/api/comments","POST",{text:form.get("text"),recipient:form.get("recipient"),request_kind:form.get("kind"),request_materials:form.get("kind")==="materials",target_id:role==="manager"?"input":"recommendation",version_id:role==="manager"?currentVersionId():"",role,project_id:s.project.id,case_id:role==="manager"?s.data.case_id:"",sales_context:role==="committee"?shownReport()?.assessment?.sales_units:null});
     s.comments=[...s.comments.filter(item=>!requestRecipient(item)),...result.comments];
     openRequestId=result.comment?.id;
     if(qaOpen){msgOpen=true;composeOpen=false;qaCreating=false;}else if(role!=="consultant") s.section="comments";
@@ -2929,8 +2892,10 @@
   async function updateRequest(id,action,text) {
     const result=await api("/api/comments/"+encodeURIComponent(id)+"/"+action,"POST",{project_id:s.project.id,role:s.role,text});
     s.comments=s.comments.map(item=>item.id===id?result.comment:item);
-    openRequestId=id;
+    openRequestId=action==="confirm"?null:id;
+    if(action==="confirm")openCommentId=null;
     render();
+    if(action==="confirm")toast("批注已完成，原文标记已移除。");
     document.getElementById(id)?.scrollIntoView({block:"nearest"});
   }
   async function submitReply(event) {
@@ -2985,7 +2950,7 @@
       return;
     }
     if(event.target.id==="live-sales-units") saveSales(event.target);
-    if(event.target.id==="committee-sales-units") void runCommitteeSales(event.target).catch(error=>toast(error.message,true));
+
   });
   async function runCommitteeSales(input) {
     if(!input.reportValidity()) return;
@@ -2995,15 +2960,17 @@
     if(request!==committeeRequest||s.role!=="committee"||s.final_report) return;
     committeeUnits=units;
     s.committee_report=result.committee_report;
+    if(await tourDid("trial"))return;
     const area=root.querySelector("#committee-result");
     if(area){area.innerHTML=committeeResult(result.assessment);refreshCommitteeDetails();prepareContentAnchors();}
   }
 
+  let annotationOrigin=null,annotationOriginLabel="";
   let pipelineEditing=false;
   let pipelineTimer=null;
   function generalProject(report=s){return report?.data?.domain==="general";}
   function shownReport(){
-    return s.final_report||(s.role==="manager"&&s.manager_review?s.manager_review:s.role==="committee"&&s.approved_report?(s.committee_report||s.approved_report):s);
+    return annotationOrigin||s.final_report||(s.role==="manager"&&s.manager_review?s.manager_review:s.role==="committee"&&s.approved_report?(s.committee_report||s.approved_report):s);
   }
   function railIcon(name){
     const shapes={home:"M3 10l9-7 9 7v11H3z M9 21v-7h6v7",new:"M12 4v16 M4 12h16",report:"M5 3h10l4 4v14H5z M14 3v6h5 M8 13h8 M8 17h5",data:"M4 6h16 M4 12h16 M4 18h16 M8 3v18",logic:"M8 5L2 12l6 7 M16 5l6 7-6 7 M14 3l-4 18",graph:"M4 4h5v5H4z M15 15h5v5h-5z M15 4h5v5h-5z M6 9v9h9 M9 6h6",chat:"M3 4h18v13H9l-6 4z M7 9h10 M7 13h6",files:"M3 6h7l2 3h9v12H3z M3 9V4h7l2 2",clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l4 2",agent:"M12 2Q12 12 2 12Q12 12 12 22Q12 12 22 12Q12 12 12 2"};
@@ -3016,19 +2983,21 @@
     if(qaOpen)return "chat";
     if(s.page==="desk")return "desk";
     if(s.page==="work")return ({results:"history",submissions:"files",strategy:"strategy",analysis:"code",research:"data",method:"graph",dependencies:"dependencies",materials:"sources",comments:"messages"})[s.section]||"overview";
-    return ({"project-work":"tools",journey:"journey",todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
+    return ({"project-work":"tools",annotations:"annotations",journey:"journey",todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
   }
   async function goWorkspace(view){
     await saved;
     if(s.historyVersion){Object.assign(s,await api("/api/project?id="+encodeURIComponent(s.project.id)+"&role="+s.role));}
     closeQuestions();
-    if(s.role!=="consultant"&&(!reviewReady()&&view!=="chat"||!["chat","overview","report","graph","sources","files","history","reasoning"].includes(view)))view="overview";
+    if(s.role!=="consultant"&&(!reviewReady()&&!["chat","annotations"].includes(view)||!["annotations","chat","overview","report","graph","sources","files","history","reasoning"].includes(view)))view="overview";
+    annotationOrigin=null;
+    if(view==="annotations"){s.page="base";resultTab="annotations";render();window.scrollTo(0,0);return;}
     openCommentId=null;
     if(view==="desk"&&s.role==="consultant"){s.page="desk";s.historyVersion=null;render();window.scrollTo(0,0);return;}
     if(view==="tools"){s.page="base";resultTab="project-work";render();window.scrollTo(0,0);return;}
     pipelineEditing=false;
     s.historyVersion=null;
-    if(view==="chat"){if(guide?.step===6&&!guide.paused){composeOpen=true;qaCreating=true;}openQuestions();return;}
+    if(view==="chat"){openQuestions();return;}
     if(view==="messages"){s.page=s.role==="consultant"?"base":"work";s.section="comments";resultTab="todo";render();return;}
     const role=s.role||"consultant";
     s.role=role;
@@ -3154,6 +3123,7 @@
       if(s.project?.id!==id||s.role!==role)return;
       Object.assign(s,fresh,{workbench:s.workbench});
       s.role=role;s.page=page;resultTab=tab;s.pipeline=result;
+      if(result.status==="verified"&&await tourDid("review"))return;
       render();
       toast(result.job?.status==="failed"?result.job.error:result.status==="review_failed"?"复核指出需要修改的内容。":"分析结果已保存。",result.job?.status==="failed");
     }
@@ -3163,6 +3133,15 @@
     button.disabled=true;
     try{
       if(!s.pipeline)await refreshPipeline();
+      if(action==="tour-review"){
+        const run=s.pipeline;
+        if(!root.querySelector("#pipeline-confirm")?.checked)throw Error("请核对代码和输入后勾选确认。");
+        if(root.querySelector("#pipeline-code").value!==run.code||root.querySelector("#pipeline-scope").value!==run.scope_note){
+          return void pipelineAction("generate",{disabled:false});
+        }
+        Object.assign(s,await api("/api/demo-review","POST",{revision:run.revision}));
+        await tourDid("review");return;
+      }
       const payload={project_id:s.project.id,role:s.role||"consultant",revision:s.pipeline.revision,action};
       if(action==="confirm"||action==="generate"){
         if(!root.querySelector("#pipeline-confirm")?.checked)throw Error("请先核对原件、输入与业务范围，再勾选确认。");
@@ -3170,7 +3149,7 @@
           scope_note:root.querySelector("#pipeline-scope")?.value??s.pipeline.scope_note,
           qualitative:root.querySelector("#pipeline-qualitative")?.checked??s.pipeline.qualitative,confirmed:true});
         s.pipeline=await api("/api/pipeline","POST",payload);
-        if(action==="confirm"){toast("核对记录已保存。");renderBaseContent();return;}
+        if(action==="confirm"){toast("核对记录已保存。");if(await tourDid("confirm"))return;renderBaseContent();return;}
         Object.assign(payload,{action:"generate",revision:s.pipeline.revision});
       }
       if(action==="revise"){
@@ -3269,7 +3248,7 @@
       if(!button) return;
       const payload={...Object.fromEntries(new FormData(form)),action:button.value,project_id:s.project.id,review_id:form.dataset.review};
       button.disabled=true;
-      void api("/api/manager-review","POST",payload).then(result=>{Object.assign(s,result);render();})
+      void api("/api/manager-review","POST",payload).then(async result=>{Object.assign(s,result);if(payload.action==="approve"&&await tourDid("approve"))return;render();})
         .catch(error=>toast(error.message,true)).finally(()=>{button.disabled=false;});
       return;
     }
@@ -3405,7 +3384,7 @@
     const conversation=event.target.closest("[data-qa-chat]");
     if(conversation){
       const id=conversation.dataset.qaChat;
-      qaChatId=qaChatId===id?null:id;
+      qaChatId=id;composeOpen=false;markThread(currentChat());renderInboxBadge();
       qaError="";
       renderQuestionContent();
       root.querySelector('[data-qa-chat="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
@@ -3510,16 +3489,18 @@
       const input=root.querySelector("#committee-sales-units");
       if(input&&!input.reportValidity()) return;
       if(kind==="committee-confirm"&&!window.confirm("确认后，这份成果和销量将锁定。确认提交吗？")) return;
-      const payload={project_id:s.project.id,role:s.role,review_id:s.approved_report?.id,sales_units:input?.valueAsNumber,final_id:s.final_report?.id};
+      const payload={project_id:s.project.id,role:s.role,review_id:s.approved_report?.id,sales_units:input?.valueAsNumber??committeeUnits??s.committee_report?.assessment?.sales_units,final_id:s.final_report?.id};
       action.disabled=true;
       const final=s.final_report;
       const exportLayout=kind==="final-export"||kind==="final-preview-pptx";
       void (exportLayout?exportReportLayout(final):Promise.resolve()).then(pages=>{
         if(pages) payload.pages=pages;
         return api("/api/"+kind,"POST",payload);
-      }).then(result=>{
+      }).then(async result=>{
         if(s.project?.id!==payload.project_id) return;
         applyProgress(result);
+        const signal={"committee-confirm":"lock","final-export":"export","final-send":"send","final-ack":payload.role==="manager"?"ackManager":"ackCommittee"}[kind];
+        if(await tourDid(signal))return;
         if(result.final_report.completed_at){closeQuestions();s.page="archive";}
         render();
         if(kind==="final-send") toast("已向项目经理和委员会发送最终交付。");
@@ -3573,7 +3554,7 @@
     if(kind==="open-qa") return openQuestions();
     if(kind==="configure-qa") return void showModelSettings().catch(e=>toast(e.message,true));
     if(kind==="close-qa"){closeQuestions();return render();}
-    if(kind==="new-qa-chat"){qaCreating=true;qaError="";renderQuestionContent();return root.querySelector('#qa-create [name="title"]')?.focus();}
+    if(kind==="new-qa-chat"){composeOpen=true;qaCreating=true;qaError="";renderQuestionContent();return root.querySelector('#qa-create [name="title"]')?.focus();}
     if(kind==="cancel-qa-create"){composeOpen=false;qaCreating=false;qaError="";renderQuestionContent();return void refreshQuestions().catch(()=>{});}
     if(kind==="toggle-display-nav"){
       displayCollapsed=!displayCollapsed;

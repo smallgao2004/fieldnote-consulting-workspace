@@ -454,6 +454,8 @@ def project_summary(project: dict) -> dict:
         "id": project["id"],
         "demo_archive": project["id"] == DEMO_ARCHIVE_ID,
         "example_copy": bool(project.get("example_copy")),
+        "guided_from_zero": bool(project.get("guided_from_zero")),
+        "tour_stage":project.get("tour_stage",0),
         "archived_at": project.get("archived_at"),
         "title": project["title"],
         "description": project["description"],
@@ -487,7 +489,7 @@ REVIEW_ROLES = {"consultant", "manager", "committee"}
 
 
 def request_recipient(comment: dict) -> str | None:
-    return comment.get("recipient") or ("consultant" if comment["role"] in {"manager", "committee"} else None)
+    return comment.get("recipient") or ("consultant" if comment["role"] in {"manager", "committee"} or comment.get("selected_text") else None)
 
 
 def requests_for(comments: list, role: str) -> list:
@@ -682,7 +684,7 @@ def create_project(payload: dict, project_id: str | None = None, pair=None, exam
     }
     project["origin"]=dict(title=payload.get("title",""),question=payload.get("question",""),description=description,files=[f["path"] for f in project["source_files"]],at=project["created_at"],links=links)
     if example:project['example_copy']=True
-    if pair:local_models.overrides[project_id]=pair
+    if pair:local_models.save_override(project_id,pair)
     PROJECTS[project_id] = project
     activate_project(project_id)
     ACTIVE_ROLE = "consultant"
@@ -936,6 +938,7 @@ def recalculate_project(sales: int, contribution: int, cost: int) -> tuple[dict,
 
 def initialise(*, include_demo: bool = True) -> None:
     import local_models
+    local_models.load_credentials(DATA_DIR/"private"/"project_api.bin")
     local_models.start()
     global PROJECTS, ACTIVE_PROJECT_ID
     if STATE_FILE.is_file():
@@ -944,8 +947,7 @@ def initialise(*, include_demo: bool = True) -> None:
         PROJECTS = {record["id"]: record for record in records if record.get("id") and (record.get("source_files") or record.get("consultant_process") or record.get("consultant_results") or (record.get("data", {}).get("domain") == "general" and record.get("question")))}
         for project in PROJECTS.values():
             for comment in project["comments"]:
-                if comment["role"] in {"manager", "committee"} and not comment.get("confirmed_at"):
-                    comment["resolved"] = False
+                if comment.get("confirmed_at"):comment["resolved"]=True
         ACTIVE_PROJECT_ID = saved.get("active_project_id", "")
         if len(PROJECTS) != len(records):
             write_json(STATE_FILE, {"active_project_id": ACTIVE_PROJECT_ID if ACTIVE_PROJECT_ID in PROJECTS else "", "projects": list(PROJECTS.values())})
@@ -1096,6 +1098,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not project:
                     return self.json_reply({"error": "项目不存在。"}, 404)
                 return self.json_reply({"progress": project_progress(project), "final_report": project.get("final_report"), "review_id":(project.get("manager_review") or {}).get("id"),"approval_id":(project.get("approved_report") or {}).get("id")})
+        if path.path == "/api/comment-origin":
+            with STATE_LOCK:
+                p=PROJECTS.get(query.get("project",[""])[0])
+                c=next((c for c in p.get("comments",[]) if c["id"]==query.get("comment",[""])[0]),None) if p else None
+                if not c or role not in {c["role"],request_recipient(c) or "consultant"}:return self.json_reply({"error":"当前身份无法查看该批注。"},403)
+                file=OUTPUTS/"projects"/p["id"]/"comment_origins"/(c["id"]+".json")
+                if file.is_file():return self.json_reply(dict(report=json.loads(file.read_text(encoding="utf8")),label=c.get("origin_label","批注原稿")))
+                return self.json_reply(dict(report=None,label=c.get("version_label","早期批注")))
         if path.path == "/api/final-file":
             project_id = query.get("project", [""])[0]
             name = query.get("name", [""])[0]
@@ -1327,7 +1337,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/project-qa":
             return self.project_question(payload)
         pair=None
-        if path=="/api/projects" and payload.get("project_ai"):
+        if path in {"/api/projects","/api/demo-project"} and payload.get("project_ai"):
             if payload.get("role")!="consultant" or self.headers.get_content_type()!="application/json" or not isinstance(payload["project_ai"],dict):
                 return self.json_reply({"error":"请检查项目模型配置。"},400)
             try:
@@ -1350,7 +1360,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif parts[4]=="restore":
                     target.pop("archived_at",None)
                 else:
-                    local_models.overrides.pop(target["id"],None)
+                    local_models.save_override(target["id"])
                     PROJECTS.pop(target["id"])
                     if ACTIVE_PROJECT_ID==target["id"]:
                         ACTIVE_PROJECT_ID=""
@@ -1596,6 +1606,11 @@ class Handler(BaseHTTPRequestHandler):
                     comment.update(resolved=True, disposition="modified", reply=note or f"已在原版本将输入调整为 {value:,} 并重算。", affected=affected)
                 persist_active()
                 return self.json_reply({**make_response(), "active_version": version, "affected": affected})
+            if path=="/api/demo-build":
+                try:
+                    from guided_build import handle
+                    return self.json_reply(handle(__import__(__name__),payload))
+                except (ValueError,KeyError,OSError) as exc:return self.json_reply({"error":str(exc)},409)
             if path=="/api/demo-review":
                 if payload.get("role")!="consultant" or payload.get("project_id")!=ACTIVE_PROJECT_ID:
                     return self.json_reply({"error":"请打开对应体验副本。"},403)
@@ -1606,7 +1621,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json_reply({"error":str(exc)},409)
             if path in {"/api/projects", "/api/demo-project"}:
                 try:
-                    result = create_project(demo_project_payload(DEMO_DRAFT_TITLE) if path == "/api/demo-project" else payload,pair=pair,example=path=="/api/demo-project")
+                    if path=="/api/demo-project" and payload.get("mode")!="prepared":
+                        raw=demo_template()
+                        result=create_project(dict(title=raw["title"],question=raw["question"],description=raw["description"]),pair=pair,example=True)
+                        p=active_project()
+                        p.update(guided_from_zero=True,tour_stage=1,tour_events=[])
+                        p["data"]["report_sections"]=[]
+                        p["analysis_runs"]={}
+                        DATA=deepcopy(p["data"])
+                        p["workbench"]=dict(revision=0,groups={},board=dict(nodes=[],edges=[],ink=[]),turns=[],steps=[])
+                        persist_active()
+                        result=make_response()
+                    else:
+                        result = create_project(demo_project_payload(DEMO_DRAFT_TITLE) if path == "/api/demo-project" else payload,pair=pair,example=path=="/api/demo-project")
                 except ValueError as error:
                     return self.json_reply({"error": str(error)}, 400)
                 return self.json_reply(result, 201)
@@ -1866,6 +1893,15 @@ class Handler(BaseHTTPRequestHandler):
                     record=workbench.released(active_project(),ACTIVE_ROLE) or {}
                     item.update(version_id='',version_label='审阅稿' if record else '项目沟通',case_id=record.get('data',{}).get('case_id',''),
                         target_label=next((n['label'] for n in record.get('nodes',[]) if n['id']==item['target_id']),'项目沟通'))
+                if selected_text:
+                    record=deepcopy(workbench.released(active_project(),role)) if role in ("manager","committee") else None
+                    if role=="committee" and record and item.get("sales_context") is not None:
+                        record=committee_report(approved_snapshot(active_project()),item["sales_context"])
+                    record=record or deepcopy(active_project().get("final_report")) or {k:deepcopy(active_project().get(k)) for k in ("data","assessment","nodes")}
+                    item["target_label"]=next((n["label"] for n in record.get("nodes",[]) if n["id"]==item["target_id"]),item["target_label"])
+                    origin=dict(data=record.get("data"),assessment=record.get("assessment"),nodes=record.get("nodes",[]))
+                    item["origin_label"]="委员会审阅稿" if role=="committee" else "经理审阅稿" if role=="manager" else "顾问工作稿"
+                    write_json(OUTPUTS/"projects"/ACTIVE_PROJECT_ID/"comment_origins"/(item["id"]+".json"),origin)
                 COMMENTS.append(item)
                 active_project()["status"] = "收到审阅意见，待顾问处理"
                 persist_active()
@@ -1938,7 +1974,7 @@ class Handler(BaseHTTPRequestHandler):
                 role = payload.get("role")
                 if not comment:
                     return self.json_reply({"error": "找不到这条请求。"}, 404)
-                if not request_recipient(comment) or role not in REVIEW_ROLES or role != comment["role"]:
+                if role not in REVIEW_ROLES or role != comment["role"]:
                     return self.json_reply({"error": "只有发起方可以追问或确认解决。"}, 403)
                 if comment.get("confirmed_at"):
                     return self.json_reply({"error": "发起方已确认解决。"}, 409)
@@ -2004,18 +2040,15 @@ class Handler(BaseHTTPRequestHandler):
                             "anchor": comment.get("anchor", ""), "section": comment.get("section", ""),
                             "selected_text": comment.get("selected_text", ""), "replacement_text": replacement,
                         })
-                if is_request:
-                    comment["messages"] = [*request_messages(comment), {"role": reply_role, "text": reply,
-                                           "created_at": now_text(), "files": attachments,
-                                           "replacement_text": replacement if disposition == "modified" else ""}]
-                comment.update({"reply": reply, "disposition": disposition, "resolved": not is_request, "replacement_text": replacement if disposition == "modified" else ""})
+                comment["messages"] = [*request_messages(comment), {"role": reply_role, "text": reply,
+                                       "created_at": now_text(), "files": attachments,
+                                       "replacement_text": replacement if disposition == "modified" else ""}]
+                comment.update({"reply": reply, "disposition": disposition, "resolved": False, "replacement_text": replacement if disposition == "modified" else ""})
                 if attachments:
                     comment.setdefault("reply_files", []).extend(attachments)
                 active_project()["status"] = "待顾问确认最终版本" if not any(not item["resolved"] for item in COMMENTS) else "收到审阅意见，待顾问处理"
                 persist_active()
-                if is_request:
-                    return self.json_reply({"comment": comment})
-                return self.json_reply(make_response())
+                return self.json_reply({"comment": comment})
             if path.startswith("/api/strategies/") and path.endswith("/apply"):
                 strategy_id = path.split("/")[3]
                 if not any(item["id"] == strategy_id for item in STRATEGIES):

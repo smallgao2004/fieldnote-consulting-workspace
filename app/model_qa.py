@@ -83,9 +83,12 @@ def test_models(payload):
 def configure_model(payload):
     pid=payload["project_id"]
     if payload.get("reset"):
-        local_models.overrides.pop(pid,None)
+        local_models.save_override(pid)
     else:
-        local_models.overrides[pid]=test_models(payload)
+        current=local_models.overrides.get(pid)
+        if current and not payload.get("api_key"):
+            payload={**payload,"api_key":current[0][2]}
+        local_models.save_override(pid,test_models(payload))
     return model_status(pid)
 
 

@@ -29,7 +29,7 @@ def visible(p, role):
     old=p if shared and not basis and (p.get('final_report') or p.get('id')=='demo-completed') else {}
     files=basis.get('source_files',old.get('source_files',[]))
     links=basis.get('source_links',old.get('source_links',[]))
-    return dict(id=p['id'],example_copy=bool(p.get('example_copy')),archived_at=p.get('archived_at'),title=p['title'],description='',question=data.get('question',''),
+    return dict(id=p['id'],example_copy=bool(p.get('example_copy')),guided_from_zero=bool(p.get('guided_from_zero')),tour_stage=p.get('tour_stage',0),archived_at=p.get('archived_at'),title=p['title'],description='',question=data.get('question',''),
         case_id=data.get('case_id',''),updated_at=p['updated_at'],status=p.get('status',''),
         shared_steps=basis.get('shared_steps',[]),data=data,assessment=shared.get('assessment'),nodes=shared.get('nodes',[]),
         scenarios=shared.get('scenarios',[]),versions=[],comments=[],source_files=files,source_links=links,
@@ -73,7 +73,7 @@ def category(path):
 
 def workspace(p):
     w=deepcopy(p.get('workbench')) or dict(revision=0,groups={},board=dict(nodes=[],edges=[],ink=[]),turns=[],steps=[])
-    if p['id'] in ('project-b30f43fc','demo-completed') or p.get("example_copy"):
+    if p['id'] in ('project-b30f43fc','demo-completed') or p.get("example_copy") and not p.get("guided_from_zero"):
         replay=json.loads((Path(__file__).parent/'examples'/'desk-replay.json').read_text(encoding='utf8'))
         if not w.get('replay_loaded'):
             # The old add-step control saved its untouched prompt as a real task.
