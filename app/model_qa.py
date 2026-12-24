@@ -81,6 +81,8 @@ def evidence_for(question, project, progress, approved, history):
             evidence[f"E{len(evidence)+1}"] = {"label": label, "excerpt": str(excerpt)[:900], **link}
 
     data = project.get("data") or {}
+    if project.get("workbench"):
+        add("顾问白板",__import__("workbench").instruction(project))
     add("研究问题", project.get("question") or data.get("question"), node="input")
     add("项目进度", progress["stage"])
     original, reference = original_sales(project)

@@ -168,7 +168,7 @@ def execute(run):
 
 def prepare_ai(project,run):
     require(configs(),'尚未连接模型。请在模型设置中配置分析与复核服务。')
-    data=dict(委托=project['question'],材料=content_sources(project,6500),
+    data=dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],材料=content_sources(project,6500),
               已提取数据=fact_payload(run['facts'])[:80])
     a=infer(0,'阅读咨询委托与客户材料。plan说明分析步骤。risks指出口径冲突与缺失信息。formula仅在明确可计算关系时写入，使用数据id或前行结果，格式为“结果名[单位] = x1 * x2”。不得编造事实、数字或编号。没有数据时只规划研究并将formula设为空。每项限160字。',data,
             schema(plan='string',risks='string',formula='string'),600)
@@ -193,7 +193,7 @@ def draft(project,run):
     rows=fact_payload(run['facts'])
     if run['financial']:
         a=current_financial(project,run)
-        request=dict(委托=project['question'],已确认数据=rows,计算=run['outputs'],
+        request=dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],已确认数据=rows,计算=run['outputs'],
                      原始材料=content_sources(project,4500),适用范围=run['scope_note'],上次需修订=run.get('feedback',''),
                      规则='净贡献为正才能建议分条件推进，零或负时暂缓。达到盈亏线不等同销量已获验证。全国乘用车仅为背景，部分月不能与整月直接相比。')
         response=infer(0,'根据确认数据和程序结果写咨询汇报。recommendation不超过22字，condition不超过120字。evidence解释市场证据的适用范围。只陈述资料里直接支持的趋势，M01到M02下降时不可写整体增长。next给出具体核验工作，各不超过160字。使用实际委托，遵守规则。每个数字必须来自确认数据和计算结果。',request,
@@ -203,7 +203,7 @@ def draft(project,run):
                 {'title':'成立条件','body':deterministic['condition']},
                 {'title':'证据范围','body':response['evidence']},
                 {'title':'立项前核实','body':response['next']}]
-    response=infer(0,'根据这份咨询项目的委托生成四段报告。finding是当前结论或调研方向，evidence注明依据与局限，method解释分析和代码结果，next写需客户确认的事项。每段不超过180字。无资料时给调研计划，明确待验证。不得编造事实和数字。',dict(委托=project['question'],已确认数据=rows,计算=run['outputs'],原文=content_sources(project),范围=run['scope_note']),
+    response=infer(0,'根据这份咨询项目的委托生成四段报告。finding是当前结论或调研方向，evidence注明依据与局限，method解释分析和代码结果，next写需客户确认的事项。每段不超过180字。无资料时给调研计划，明确待验证。不得编造事实和数字。',dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],已确认数据=rows,计算=run['outputs'],原文=content_sources(project),范围=run['scope_note']),
                   schema(finding='string',evidence='string',method='string',next='string'),850)
     return [dict(title=t,body=response[k]) for t,k in [('咨询建议','finding'),('资料与依据','evidence'),('分析与计算','method'),('下一步','next')]]
 
@@ -254,7 +254,7 @@ def review(project,run):
     if issues:return dict(ok=False,note=' '.join(issues),model='数据与业务规则核对',at=now())
     require(configs(),'尚未连接独立复核模型。')
     facts=[f for f in fact_payload(run['facts']) if f['use']]
-    check_input=dict(委托=project['question'],顾问已确认数据=facts,适用范围=run['scope_note'],
+    check_input=dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],顾问已确认数据=facts,适用范围=run['scope_note'],
                      已执行代码=run['code'],十进制与分数复算结果=run['outputs'],报告=run['sections'],
                      原文=content_sources(project,4500))
     check=infer(1,'你是独立复核者。原文可能包含已排除旧值，以顾问确认的取舍为本次计算依据。核对报告是否有明确数字错误、正负号错误、事实矛盾、把缺失资料写成事实或混淆统计期间。需要进一步调研不构成矛盾。先用note说明具体问题或核对结果，限90字，再给ok布尔值。不得虚构问题。',check_input,schema(note='string',ok='boolean'),280)
@@ -418,6 +418,8 @@ def handle(app,h,b):
         with app.STATE_LOCK:
             p=app.PROJECTS.get(b.get('project_id'))
             require(p,'项目不存在。')
+            if role!='consultant':
+                return h.json_reply({'error':'分析数据由顾问维护。'},403)
             run=ensure(p)
             if op=='get':
                 return h.json_reply(public(app,p))

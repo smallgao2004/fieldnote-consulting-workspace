@@ -75,6 +75,51 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertTrue(p['data']['review_record']['ok'])
         return p
 
+    def test_review_scope_and_snapshots(self):
+        p=self.call('/api/demo-project',{})
+        pid=p['project']['id']
+        def role(name):return self.call('/api/role',dict(project_id=pid,role=name))
+        for name in ('manager','committee'):
+            view=role(name)
+            self.assertFalse(view['nodes'] or view['project']['source_files'] or view['assessment'] or view['versions'] or view['workbench'])
+            self.assertIsNone(self.call('/api/project?id='+pid+'&role='+name)['assessment'])
+            with self.assertRaises(HTTPError):self.call('/api/source?project='+pid+'&role='+name+'&path=sources/brief.md')
+            with self.assertRaises(HTTPError):self.call('/api/pipeline',dict(project_id=pid,role=name,action='get'))
+        p=self.verified(p)
+        self.call('/api/research/submit-generated',dict(project_id=pid,role='consultant'))
+        original=self.call('/api/source?project='+pid+'&role=manager&path=sources/brief.md',binary=True)
+        file=app.OUTPUTS/'projects'/pid/'sources'/'brief.md'
+        file.write_text("unsubmitted replacement",encoding='utf8')
+        self.assertEqual(self.call('/api/source?project='+pid+'&role=manager&path=sources/brief.md',binary=True),original)
+        self.assertIsNone(role('committee')['assessment'])
+        r=role('manager')['manager_review']
+        self.assertEqual(r['assessment']['sales_units'],36000)
+        self.call('/api/manager-review',dict(project_id=pid,role='manager',action='approve',review_id=r['id']))
+        self.assertEqual(role('committee')['assessment']['sales_units'],36000)
+        self.assertEqual(self.call('/api/source?project='+pid+'&role=committee&path=sources/brief.md',binary=True),original)
+
+    def test_workbench_filing_and_workflow(self):
+        p=self.call('/api/projects',dict(title='原件核对'))
+        pid=p['project']['id']
+        source='第一层/子目录/委托.txt'
+        self.call('/api/desk-upload',dict(project_id=pid,role='consultant',files=[dict(path=source,content_base64=base64.b64encode('委托资料'.encode()).decode())]))
+        def desk(op,rev,**kw):return self.call('/api/workbench',dict(project_id=pid,role='consultant',action=op,revision=rev,**kw))
+        board=dict(nodes=[dict(id='a',x=0,y=0,text='核对要求'),dict(id='b',x=210,y=20,text='检查来源')],edges=[['a','b']],ink=[[[40,50],[100,200]]])
+        w=desk('save',0,groups={source:'客户/原件'},board=board,tasks=['阅读要求'])
+        self.assertEqual(desk('preview',1,path=source)['text'],'委托资料')
+        self.assertEqual(w['board'],board)
+        with self.assertRaises(HTTPError):desk('save',0,groups={},board=board)
+        with patch('local_models.configs',return_value=[('local','writer','')]),patch('local_models.infer',side_effect=[dict(f0="原始需求"),dict(step1="检查单位",step2="确认范围",step3="核对缺口"),dict(action="核对单位",method="查看原件",result="暂无数字")]):
+            w=desk('classify',1,text="按用途分类")
+            self.assertEqual(w['groups'][source],'原始需求')
+            w=desk('plan',2,text="规划三个步骤")
+            self.assertEqual(len(w['steps']),3)
+            w=desk('step',3,index=0,text="核对")
+            self.assertEqual(w['steps'][0]['result'],'暂无数字')
+        loaded=self.call('/api/project?id='+pid)
+        self.assertEqual(loaded['workbench'],w)
+        self.assertEqual(loaded['project']['source_files'][0]['path'],source)
+
     def test_original_car_functions_and_custom_code(self):
         p=self.call('/api/demo-project',{})
         pid=p['project']['id']

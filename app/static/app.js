@@ -94,7 +94,7 @@
     const deliveryLabel={confirmed:"待生成交付",exported:"待发送交付",delivery:"交付确认中",completed:"交付已确认"}[stage];
     const steps=["顾问准备",stage==="returned"?"退回修改":"经理审阅","委员会确认",deliveryLabel||"最终交付","项目结束"];
     return '<div class="project-progress" role="group" aria-label="项目进度">'+steps.map((label,i)=>
-      '<span class="'+(i===current?"progress-current":i<current?"progress-done":"")+'" '+(i===current?'aria-current="step"':'')+'>'+label+'</span>').join("")+
+      '<span role="button" tabindex="0" data-workspace-view="'+(s.role!=="consultant"?(i===3&&s.final_report?"files":"overview"):i===current?nextAction()[0]:["desk","report","chat","files","overview"][i])+'" class="'+(i===current?"progress-current":i<current?"progress-done":"")+'" '+(i===current?'aria-current="step"':'')+'>'+label+'</span>').join("")+
       (progress.approved_at&&["pending","returned"].includes(stage)?'<small>已有批准稿</small>':'')+'</div>';
   }
 
@@ -104,10 +104,20 @@
   }
 
   async function refreshProgress() {
-    const id=s.project?.id;
+    const id=s.project?.id,role=s.role;
     if(!id) return;
     const result=await api("/api/progress?project="+encodeURIComponent(id));
-    if(s.project?.id!==id) return;
+    if(s.project?.id!==id||s.role!==role) return;
+    if((role==="manager"||role==="committee")&&!s.final_report&&!result.final_report){
+      const latest=role==="manager"?result.review_id:result.approval_id;
+      const seen=role==="manager"?s.manager_review?.id:s.approved_report?.id;
+      if((latest||null)!==(seen||null)||role==="manager"&&result.progress.stage!==(s.manager_review?.status||"draft")){
+        const response=await api("/api/role","POST",{project_id:id,role});
+        if(s.role!==role||s.project?.id!==id)return;
+        Object.assign(s,response);
+        if(!qaOpen)render();
+      }
+    }
     const before=s.final_report, after=result.final_report;
     if(before&&(!after||before.id===after.id&&(
       before.exported_at&&!after.exported_at||before.sent_at&&!after.sent_at||
@@ -157,18 +167,342 @@
   function panel(title,note,body,actions="") {
     return '<section class="panel"><header class="panel-head"><div><h2>'+title+'</h2><p>'+note+'</p></div>'+actions+'</header><div class="panel-body">'+body+'</div></section>';
   }
+  // Consultant desk, role navigation and project-specific filing.
+  let desk, saved=Promise.resolve(), msgOpen=true, composeOpen=false;
+  function resetDesk(){
+    desk={pid:s.project.id,mode:"ask",draft:"",preview:null,grouped:!!Object.keys(s.workbench?.groups||{}).length,
+      folders:new Map(),drawing:false,busy:false,link:null,board:false,undo:[],review:false};
+  }
+  function reviewReady(){return s.role==="consultant"||!!(s.final_report||(s.role==="committee"?s.approved_report:s.manager_review));}
+  function unreadAll(){
+    const chats=qaInboxContext===s.project?.id+":"+s.role?qaChats.reduce((n,c)=>n+c.messages.filter((_,i)=>questionUnread(c,i)).length,0):0;
+    return unreadBadge(chats+visibleRequests().filter(isUnread).length);
+  }
+  const chatBadge=()=>'<span data-team-count>'+unreadAll()+'</span>';
+  const destinations={desk:["工作区","agent"],report:["展示区","report"],overview:["项目待办","home"],data:["资料与核验","data"],code:["分析与计算","logic"],graph:["资料关系图","graph"],files:["文件与交付","files"],history:["版本记录","clock"],strategy:["资料整理方式","files"],dependencies:["原始推导与检索","graph"],sources:["原始资料","data"],reasoning:["推导过程","logic"],edit:["修订报告","report"],tools:["研究与导出工具","files"],chat:["项目沟通","chat"]};
+  function route(key,label="",cls="text-button"){
+    return '<button type="button" class="'+cls+'" data-workspace-view="'+key+'">'+esc(label||destinations[key][0])+'</button>';
+  }
+  function projectNav(view,role){
+    const item=(k,label)=>projectNavButton((label||destinations[k][0])+(k==="chat"?chatBadge():""),destinations[k][1],k,view===k);
+    const more=keys=>'<details class="rail-more" '+(keys.includes(view)?"open":"")+'><summary>更多工具</summary>'+keys.map(k=>item(k)).join("")+'</details>';
+    const title='<div class="rail-project-label">'+esc(s.project.title)+'</div>';
+    const active=s.page==="desk"&&!qaOpen;
+    if(role!=="consultant"){
+      const section=role==="manager"?"审阅与批准":"决策与确认";
+      return title+'<nav class="project-destinations"><div class="review-parent">'+item("overview",section)+
+        '<button data-desk="expand" aria-label="展开审阅工具" aria-expanded="'+desk.review+'">'+(desk.review?"⌃":"⌄")+'</button></div>'+
+        (desk.review?'<div class="review-children">'+(reviewReady()?item("report",role==="manager"?"报告与批注":"报告详情")+item("graph","依据与关系")+item("sources")+item("files")+item("history"):'<p>等待'+(role==="manager"?"顾问送审":"经理批准")+'</p>')+'</div>':"")+item("chat")+"</nav>";
+    }
+    return '<nav class="project-destinations"><div class="rail-project-label">项目构建</div>'+item("desk")+item("report","展示区 · 报告与批注")+item("overview")+
+      (s.manager_review||s.final_report?'<div class="team-nav">'+item("chat")+'</div>':"")+'</nav>'+
+      more(["data","code","graph","files","history","sources","reasoning","strategy","dependencies","tools"])+
+      (active?fileTree():"");
+  }
+  function listFiles(){return s.project.source_files||[];}
+  function fileTree(){
+    const t={dirs:new Map(),files:[]};
+    listFiles().forEach((f,i)=>{
+      let dir=t;
+      const path=desk.grouped?(s.workbench.groups[f.path]||"未分类").split("/"):f.path.split("/").slice(0,-1);
+      for(const part of path.filter(Boolean)){
+        if(!dir.dirs.has(part))dir.dirs.set(part,{dirs:new Map(),files:[]});
+        dir=dir.dirs.get(part);
+      }
+      dir.files.push(i);
+    });
+    desk.index=new Map();
+    function show(dir,path){
+      let html="";
+      for(const [name,d] of dir.dirs){
+        const key=path+name+"/";
+        desk.index.set(key,d);
+        html+='<details data-tree="'+esc(key)+'" '+(desk.folders.get(key)===false?"":"open")+'><summary><button type="button" data-folder="'+esc(key)+'">'+railIcon("files")+esc(name)+'</button></summary>'+show(d,key)+'</details>';
+      }
+      return html+dir.files.map(fileButton).join("");
+    }
+    return '<section class="file-tree"><div><strong>项目资料 · '+listFiles().length+'</strong><button data-desk="classify">AI 分类</button></div><select aria-label="目录视图" id="file-kind"><option value="raw">原始目录</option><option value="group" '+(desk.grouped?"selected":"")+'>项目分类</option></select><div class="tree-list">'+(show(t,"")||'<small>可从下方对话框补充资料</small>')+'</div></section>';
+  }
+  function fileButton(i){
+    const f=listFiles()[i];
+    return '<button class="file-row '+(desk.preview===i?"active":"")+'" title="'+esc(f.path)+'" data-file="'+i+'">'+railIcon("report")+'<span>'+esc(f.name)+'</span></button>';
+  }
+  function previewHtml(){
+    const id=desk.preview;
+    if(id===null)return "";
+    let html="",title="";
+    if(typeof id==="string"){
+      const dir=desk.index.get(id);
+      if(!dir)return "";
+      title=id;
+      html=[...dir.dirs.keys()].map(n=>'<button class="file-row" data-folder="'+esc(id+n+"/")+'">'+railIcon("files")+esc(n)+'</button>').join("")+dir.files.map(fileButton).join("");
+    }else{
+      const f=listFiles()[id];if(!f)return "";
+      const url="/api/source?"+new URLSearchParams({project:s.project.id,path:"sources/"+f.path,role:s.role});
+      title=f.name;
+      html='<p>'+esc(f.path)+'</p><a target="_blank" href="'+esc(url)+'&download=1">下载原件 ↗</a>'+
+        '<form id="assign-group"><input aria-label="项目分类" list="group-list" placeholder="分类或子类，用 / 分隔" maxlength="80" value="'+esc(s.workbench.groups[f.path]||"")+'"><datalist id="group-list">'+[...new Set(Object.values(s.workbench.groups))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist><button>归类</button></form>'+
+        (f.extension===".pdf"?'<iframe title="PDF 预览" src="'+esc(url)+'"></iframe>':'')+'<pre id="source-preview">正在读取…</pre>';
+    }
+    return '<aside class="desk-preview"><header><strong>'+esc(title)+'</strong><button data-desk="close" aria-label="关闭预览">×</button></header>'+html+'</aside>';
+  }
+  function nextAction(){
+    if(s.final_report)return ["files",s.final_report.completed_at?"查看已签收的交付文件":s.final_report.sent_at?"查看签收进度":s.final_report.exported_at?"发送最终文件":"生成最终交付文件"];
+    if(s.manager_review?.status==="returned")return ["edit","按经理意见修订报告"];
+    if(s.manager_review?.status==="pending")return ["chat","跟进经理审阅意见"];
+    if(s.manager_review?.status==="approved")return ["chat","跟进委员会确认"];
+    if(s.pipeline?.status==="verified")return ["report","查看报告并提交给项目经理"];
+    if(s.pipeline?.status==="review_failed")return ["edit","查看复核意见并修订报告"];
+    if(s.pipeline?.status==="confirmed")return ["code","核对计算方法并生成报告"];
+    return ["data","核对关键数据，再生成报告"];
+  }
+  function nextPanel(full){
+    const [key,name]=nextAction();
+    return '<section class="desk-next"><button type="button" data-workspace-view="'+key+'"><small>下一步</small><strong>'+esc(name)+'　→</strong></button>'+
+      (full?'<div>'+["report","data","code","graph","chat","files"].map(k=>route(k,k==="report"?"报告与批注":"")).join("")+'</div>':"")+'</section>';
+  }
+  function reviewMaterial(key){
+    const m=s.role==="manager",r=m?s.manager_review:s.approved_report;
+    if(key==="history")return pageHeading("版本记录","仅列出已流转的版本。")+
+      [[s.manager_review,"顾问送审稿","submitted_at","submitted"],[s.approved_report,"经理批准稿","approved_at","approved"],[s.final_report,"委员会确认稿","confirmed_at",""]].filter(([v])=>v).map(([v,t,k,stage])=>panel(t,esc(v[k]),stage?reviewLinks(v,stage):route("files"))).join("");
+    return pageHeading("文件与交付","查看当前身份收到的文件。")+(s.final_report?finalPanel():"")+(r?reviewLinks(r,m?"submitted":"approved")+reviewFiles(r.results,"result")+reviewFiles(r.process,"process"):"");
+  }
+  function deskPage(){
+    const w=s.workbench, notes=s.comments.filter(c=>!c.resolved&&!requestRecipient(c));
+    const mode=(k,title)=>'<option value="'+k+'" '+(desk.mode===k?"selected":"")+'>'+title+'</option>';
+    const pending=notes.length?'<details class="desk-notes" open><summary>待处理批注 · '+notes.length+'</summary>'+notes.map(c=>commentCard(c)+'<button data-locate-comment="'+esc(c.id)+'">回到原文</button>').join("")+'</details>':"";
+    const turns=w.turns.map(t=>'<div class="desk-turn"><div>'+esc(t.question)+'</div><strong>项目助手</strong><p>'+esc(t.answer)+'</p></div>').join("");
+    const running=s.pipeline?.job?.status==="running";
+    const intro='<div class="desk-intro">'+railIcon("agent")+'<h1>这次要解决什么问题？</h1><p>'+esc(s.project.question||s.data.question)+'</p></div>';
+    const composer='<form id="desk-form"><textarea maxlength="2000" rows="2" placeholder="'+(desk.mode==="classify"?"描述分类规则，例如按来源和用途分组":desk.mode==="plan"?"写下工作目标和步骤，AI 会结合白板拟定流程":"说说手头的资料、想法或要交给 AI 的工作…")+'">'+esc(desk.draft)+'</textarea><footer><label title="补充项目资料">＋ 文件<input hidden type="file" multiple id="desk-upload"></label><select aria-label="工作方式" id="desk-mode">'+mode("ask","项目对话")+mode("plan","梳理流程")+mode("classify","资料分类")+'</select><button type="button" data-desk="board">'+railIcon("graph")+(desk.board?"回到对话":"工作白板")+'</button><button class="go" '+(desk.busy?"disabled":"")+'>'+(desk.busy?"处理中…":"发送 ↑")+'</button></footer></form>';
+    root.innerHTML=workspaceRail("project")+'<main class="create-workspace desk-main">'+projectHeader()+'<div class="desk-grid"><section class="desk-center"><div class="desk-line">'+nextPanel(false)+'<small id="save-state">'+(running?"正在识别资料…":listFiles().length+" 份原件")+'</small></div><div class="desk-body">'+projectReturnNote()+pending+
+      (desk.board?boardHtml():turns||intro)+(desk.busy?'<p class="busy-label">项目助手正在处理…</p>':"")+'</div>'+
+      (!desk.board?'<div class="desk-hints"><button data-desk="plan">梳理工作流程</button>'+route("data","核对资料 · "+s.pipeline.facts.length)+route("code","分析与计算")+route("graph","查看资料关系")+'</div>':"")+composer+'</section>'+previewHtml()+'</div></main>';
+    const preview=root.querySelector("#source-preview");
+    if(preview)api("/api/workbench","POST",{action:"preview",path:listFiles()[desk.preview].path}).then(r=>preview.textContent=r.text||"暂无可提取文字，请下载原件查看。").catch(e=>preview.textContent=e.message);
+    if(desk.busy||s.project.demo_archive)root.querySelectorAll(".whiteboard button,.whiteboard textarea,#assign-group input,#assign-group button,#desk-form textarea,#desk-form select,#desk-upload,#desk-form .go").forEach(el=>el.disabled=true);
+    if(desk.board)paintBoard();
+    else if(turns){const el=root.querySelector(".desk-body");el.scrollTop=el.scrollHeight;}
+  }
+  function paintDesk(){if(s.page==="desk"&&!qaOpen&&s.role==="consultant")deskPage();}
+  function boardHtml(){
+    const w=s.workbench, steps=w.steps, b=w.board;
+    const nodes=b.nodes.map(n=>'<article class="idea" data-idea="'+esc(n.id)+'" style="left:'+n.x+'px;top:'+n.y+'px"><header><span>⠿　思路</span><button data-edge="'+esc(n.id)+'">'+(desk.link===n.id?"取消":desk.link?"连到这里":"连线")+'</button><button data-remove="'+esc(n.id)+'">×</button></header>'+(n.image?'<img src="'+esc(n.image)+'">':'')+'<textarea maxlength="1000" placeholder="写下要求或手写内容的文字说明">'+esc(n.text)+'</textarea></article>').join("");
+    const next=steps.findIndex(x=>!x.result);
+    return '<section class="whiteboard"><div class="board-tools"><strong>工作白板</strong><button data-desk="idea">＋ 想法</button><button data-desk="pen">'+(desk.drawing?"结束手写":"手写")+'</button><button data-desk="undo">撤销</button><button data-desk="plan">AI 梳理流程</button></div><p>拖动卡片标题调整位置，点连线连接两个想法。直接粘贴图片，手写和图片请补充文字供 AI 读取。</p><div class="board-scroll"><div class="board-paper"><canvas width="1900" height="1000"></canvas>'+nodes+'</div></div>'+
+      '<div class="board-tools"><strong>工作流程</strong><button data-desk="addtask">＋ 步骤</button>'+(next>=0?'<button data-desk="step">执行第 '+(next+1)+' 步</button><button data-desk="all">依次执行剩余步骤</button>':"")+'</div>'+
+      (steps.map((t,i)=>'<div class="workflow-line"><label>要求 '+(i+1)+'<button data-drop="'+i+'">×</button><textarea rows="4" maxlength="200" data-task="'+i+'">'+esc(t.task)+'</textarea></label>'+["action","method","result"].map((k,j)=>'<span>→</span><div><b>'+["做了什么","如何得到","阶段结果"][j]+'</b><p>'+esc(t[k]||"待执行")+'</p></div>').join("")+'</div>'+(t.model?'<small>'+esc(t.model+" · "+t.at)+(t.revision===s.pipeline.revision?"":" · 数据版本已变化，请重新核对")+'</small>':"")).join("")||'<p>先添加想法，再让 AI 拟定步骤。逐步确认后，执行结果会显示在每项要求右侧。</p>')+
+      '<p>阶段结果仅供核对。正式报告需要确认数据、执行计算和独立复核。</p>'+route("data","核对资料并生成报告 →")+route("report","查看展示区")+'</section>';
+  }
+  function paintBoard(){
+    const canvas=root.querySelector(".board-paper canvas");if(!canvas)return;
+    const ctx=canvas.getContext("2d"),b=s.workbench.board;
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#436961";ctx.lineWidth=2;ctx.lineCap="round";
+    b.ink.forEach(line=>{ctx.beginPath();line.forEach(([x,y])=>ctx.lineTo(x,y));ctx.stroke();});
+    for(const [x,y] of b.edges){
+      const a=root.querySelector('[data-idea="'+x+'"]'),z=root.querySelector('[data-idea="'+y+'"]');
+      const ax=a.offsetLeft+92,ay=a.offsetTop+a.offsetHeight/2,dx=z.offsetLeft+92-ax,dy=z.offsetTop+z.offsetHeight/2-ay;
+      const k=Math.max(Math.abs(dx)/94,Math.abs(dy)/(z.offsetHeight/2+2));
+      if(k<=1)continue;
+      const tx=ax+dx*(1-1/k),ty=ay+dy*(1-1/k),angle=Math.atan2(dy,dx);
+      ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(tx,ty);
+      for(const t of [-.45,.45]){ctx.moveTo(tx,ty);ctx.lineTo(tx-12*Math.cos(angle+t),ty-12*Math.sin(angle+t));}ctx.stroke();
+    }
+  }
+
+  function checkpoint(){
+    const w=s.workbench;
+    desk.undo.push(structuredClone({board:w.board,steps:w.steps}));
+    if(desk.undo.length>20)desk.undo.shift();
+  }
+  function saveDesk(){
+    const w=s.workbench,id=s.project.id;
+    if(s.project.demo_archive)return;
+    const payload=structuredClone({action:"save",board:w.board,groups:w.groups,tasks:w.steps.map(x=>x.task),role:"consultant",project_id:id});
+    const note=root.querySelector("#save-state");if(note)note.textContent="正在保存…";
+    saved=saved.then(async()=>{
+      const result=await api("/api/workbench","POST",{...payload,revision:w.revision});
+      w.revision=result.revision;
+      if(note)note.textContent="已保存";
+    }).catch(e=>{if(note)note.textContent="未保存";toast(e.message,true);});
+    return saved;
+  }
+  function changeDesk(){saveDesk();paintDesk();}
+  function newIdea(image="",text=""){
+    checkpoint();
+    const b=s.workbench.board,n=b.nodes.length;
+    const scroll=root.querySelector(".board-scroll");
+    b.nodes.push({id:"n"+Date.now(),x:24+n%4*232,y:22+Math.floor(n/4)%4*213,text,image});
+    changeDesk();
+    const last=[...root.querySelectorAll(".idea")].pop();
+    last?.scrollIntoView({block:"nearest",inline:"nearest"});last?.querySelector("textarea").focus({preventScroll:true});
+  }
+  async function deskAI(op,text,all=false){
+    if(desk.busy||s.project.demo_archive)return;
+    const d=desk,id=s.project.id;
+    if(op==="plan"&&s.workbench.steps.length&&!confirm("按最新要求重新梳理流程？会替换白板上的现有步骤，项目对话仍保留。"))return;
+    d.busy=true;paintDesk();
+    try{
+      await saved;
+      do{
+        if(d!==desk||s.role!=="consultant")break;
+        const index=s.workbench.steps.findIndex(x=>!x.result),w=s.workbench;
+        if(op==="step"&&index<0)break;
+        const q=op==="step"?"执行第 "+(index+1)+" 步，"+w.steps[index].task:text;
+        const result=await api("/api/workbench","POST",{project_id:id,role:"consultant",action:op,revision:w.revision,text:q,index,focus:listFiles()[d.preview]?.path});
+        if(d!==desk||s.project?.id!==id||s.role!=="consultant")break;
+        Object.assign(w,result);s.workbench=w;
+        d.draft="";d.mode="ask";
+        if(op==="classify")d.grouped=true;
+        if(op==="plan")d.board=true;
+        paintDesk();
+      }while(all);
+    }catch(e){toast(e.message,true);}
+    finally{d.busy=false;if(d===desk)paintDesk();}
+  }
+  function editTask(i,val){
+    const w=s.workbench;
+    checkpoint();
+    if(val===null)w.steps.splice(i,1);
+    else w.steps[i]={task:val};
+    w.steps=w.steps.map((x,j)=>j<i?x:{task:x.task});
+    changeDesk();
+  }
+  function deskClick(el){
+    const {desk:act,file,folder,edge,remove,drop}=el.dataset;
+    if(act==="expand"){desk.review=!desk.review;root.querySelector(".workspace-rail").outerHTML=workspaceRail("project");return;}
+    if(act==="assistant"){
+      if(s.role==="consultant"&&!s.project.demo_archive){desk.board=false;goWorkspace("desk").then(()=>root.querySelector("#desk-form textarea")?.focus());return;}
+      composeOpen=true;openQuestions();return;
+    }
+    if(s.project?.demo_archive&&!["close","board"].includes(act)&&file===undefined&&folder===undefined)return toast("归档示例只读。");
+    if(desk.busy&&act!=="close"&&act!=="board"){toast("请等当前工作完成。");return;}
+    if(file!==undefined){desk.preview=Number(file);paintDesk();return;}
+    if(folder!==undefined){desk.preview=folder;desk.folders.set(folder,true);paintDesk();return;}
+    const w=s.workbench,b=w.board;
+    if(edge!==undefined){
+      if(desk.link&&desk.link!==edge){
+        checkpoint();
+        const i=b.edges.findIndex(([a,z])=>a===desk.link&&z===edge);
+        if(i>=0)b.edges.splice(i,1);else b.edges.push([desk.link,edge]);
+        desk.link=null;changeDesk();
+      }else{desk.link=desk.link?null:edge;paintDesk();}
+      return;
+    }
+    if(remove!==undefined){checkpoint();b.nodes=b.nodes.filter(n=>n.id!==remove);b.edges=b.edges.filter(e=>!e.includes(remove));desk.link=null;changeDesk();return;}
+    if(drop!==undefined){editTask(Number(drop),null);return;}
+    if(act==="close")desk.preview=null;
+    if(act==="board")desk.board=!desk.board;
+    if(act==="pen")desk.drawing=!desk.drawing;
+    if(act==="idea")return newIdea();
+    if(act==="undo"){const old=desk.undo.pop();if(old){Object.assign(w,old);desk.link=null;changeDesk();}return;}
+    if(act==="addtask"){editTask(w.steps.length,"待补充的工作要求");const input=[...root.querySelectorAll("[data-task]")].pop();input?.select();return;}
+    if(act==="step"||act==="all")return void deskAI("step","",act==="all");
+    if(act==="classify"||act==="plan"){
+      desk.mode=act;
+      if(act==="plan"&&desk.board)return void deskAI("plan",desk.draft||"依据白板、项目目标与现有资料梳理工作流程");
+      desk.board=false;
+    }
+    paintDesk();
+    if(act==="classify"||act==="plan")root.querySelector("#desk-form textarea")?.focus();
+  }
+  document.addEventListener("click",event=>{
+    const el=event.target.closest("[data-desk],[data-folder],[data-file],[data-edge],[data-remove],[data-drop]");
+    if(!el)return;
+    event.preventDefault();event.stopImmediatePropagation();deskClick(el);
+  },true);
+  document.addEventListener("toggle",e=>{
+    const el=e.target;
+    if(!el.isConnected)return;
+    if(el.matches("details[data-tree]"))desk?.folders.set(el.dataset.tree,el.open);
+    if(el.matches("details.rail-history"))localStorage.setItem("fn-recent",el.open?"on":"off");
+    if(el.matches("#team-msg"))msgOpen=el.open;
+    if(el.matches("#team-create")){composeOpen=el.open;qaCreating=el.open;}
+  },true);
+  document.addEventListener("input",e=>{
+    if(e.target.matches("#desk-form textarea"))desk.draft=e.target.value;
+    if(e.target.matches(".idea textarea"))s.workbench.board.nodes.find(n=>n.id===e.target.closest(".idea").dataset.idea).text=e.target.value;
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.target.matches(".project-progress [role=button]")&&["Enter"," "].includes(e.key)){e.preventDefault();e.target.click();}
+    if(e.target.matches("#desk-form textarea")&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();e.target.form.requestSubmit();}
+  });
+  document.addEventListener("submit",e=>{
+    if(e.target.id==="assign-group"){
+      e.preventDefault();
+      if(desk.busy)return;
+      const f=listFiles()[desk.preview],value=e.target.querySelector("input").value.trim();
+      if(value)s.workbench.groups[f.path]=value;else delete s.workbench.groups[f.path];
+      desk.grouped=true;changeDesk();
+    }
+    if(e.target.id==="desk-form"){
+      e.preventDefault();
+      const text=desk.draft.trim(),op=desk.mode!=="ask"?desk.mode:/分类|归类|分组|整理目录/.test(text)?"classify":/梳理流程|制定计划|规划步骤/.test(text)?"plan":"ask";
+      if(!text&&op==="ask")return;
+      void deskAI(op,text||(op==="plan"?"根据项目目标和白板梳理工作流程":"按资料内容和用途分类"));
+    }
+  },true);
+  document.addEventListener("change",async e=>{
+    const el=e.target;
+    if(el.id==="file-kind"){desk.grouped=el.value==="group";if(typeof desk.preview==="string")desk.preview=null;paintDesk();}
+    if(el.id==="desk-mode"){desk.mode=el.value;paintDesk();root.querySelector("#desk-form textarea")?.focus();}
+    if(el.matches(".idea textarea"))saveDesk();
+    if(el.matches("[data-task]"))editTask(Number(el.dataset.task),el.value.trim()||"待补充的工作要求");
+    if(el.id==="desk-upload"&&el.files.length){
+      const d=desk;
+      try{
+        await saved;
+        const files=await encodeFiles(el.files,30000000);
+        if(d!==desk)return;
+        const result=await api("/api/desk-upload","POST",{files});
+        if(d===desk&&s.role==="consultant"){Object.assign(s,result);paintDesk();toast("资料已添加，请重新核对。");}
+      }catch(err){toast(err.message,true);}
+    }
+  });
+  document.addEventListener("paste",e=>{
+    if(!root.querySelector(".board-paper")||desk.busy||s.project.demo_archive)return;
+    const f=[...e.clipboardData.files].find(x=>x.type.startsWith("image/"));
+    if(!f){if(!e.target.matches("textarea,input")){const txt=e.clipboardData.getData("text");if(txt)newIdea("",txt.slice(0,1000));}return;}
+    e.preventDefault();const d=desk;
+    createImageBitmap(f).then(img=>{
+      const c=document.createElement("canvas"),k=Math.min(1,1000/Math.max(img.width,img.height));c.width=img.width*k;c.height=img.height*k;
+      const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+      if(d===desk&&root.querySelector(".board-paper"))newIdea(c.toDataURL("image/jpeg",.82));
+    }).catch(()=>toast("图片读取失败",true));
+  });
+  document.addEventListener("pointerdown",e=>{
+    const paper=e.target.closest(".board-paper");
+    if(!paper||desk.busy||s.project.demo_archive||e.target.closest("button,textarea"))return;
+    const idea=e.target.closest(".idea");
+    if(!idea&&!desk.drawing)return;
+    e.preventDefault();checkpoint();
+    const b=s.workbench.board,rect=paper.getBoundingClientRect(),node=idea&&b.nodes.find(x=>x.id===idea.dataset.idea);
+    const ox=e.clientX-(node?.x||0),oy=e.clientY-(node?.y||0),points=[];
+    if(!node)b.ink.push(points);
+    paper.setPointerCapture(e.pointerId);
+    paper.onpointermove=ev=>{
+      if(node){node.x=Math.max(0,Math.min(1700,ev.clientX-ox));node.y=Math.max(0,Math.min(760,ev.clientY-oy));idea.style.left=node.x+"px";idea.style.top=node.y+"px";}
+      else points.push([Math.max(0,Math.round(ev.clientX-rect.left)),Math.max(0,Math.round(ev.clientY-rect.top))]);
+      paintBoard();
+    };
+    paper.onpointerup=paper.onpointercancel=()=>{paper.onpointermove=null;saveDesk();};
+  });
+
   function projectHeader(actions="",tabs=""){
     const options=Object.entries(roles).map(([key,role])=>'<option value="'+key+'" '+(key===s.role?"selected":"")+'>'+role[0]+'</option>').join("");
     const delivery=needsFinalReceipt()?'<button class="final-delivery-alert" type="button" data-action="open-final-delivery">交付待签收</button>':"";
-    return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><span class="project-breadcrumb">项目 / '+esc(activeWorkspaceView()==="chat"?"项目助手与沟通":({overview:"项目工作台",report:"报告与批注",data:"资料与核验",code:"分析与计算",graph:"资料关系图",history:"版本记录",files:"文件与交付",edit:"修订报告",sources:"原始资料"})[activeWorkspaceView()]||"工作区")+'</span><strong>'+esc(s.project?.title||"")+'</strong></div><div class="project-primary-tools">'+
-      '<button class="button-secondary" type="button" data-workspace-view="chat">'+railIcon("agent")+'项目助手</button>'+delivery+
+    return '<header class="project-header"><div class="project-titlebar"><div class="project-heading"><button class="back-project" data-action="project-top">‹ 项目首页</button><strong title="'+esc(s.project.title)+'">'+esc(s.project.title)+'</strong></div><div class="project-primary-tools">'+
+      '<button type="button" data-desk="assistant">'+railIcon("agent")+'项目助手</button><button type="button" data-workspace-view="chat">'+railIcon("chat")+'项目沟通'+chatBadge()+'</button>'+delivery+
       '<label class="project-identity" for="review-role">身份<select id="review-role">'+options+'</select></label></div></div>'+
       '<div class="project-contextbar"><div data-project-progress>'+progressMarkup()+'</div><div class="context-actions"><button class="clear-trace" data-action="clear-selection" disabled>取消选择</button>'+actions+'</div></div></header>';
   }
   async function loadProjects() {
-    const result=await api("/api/projects");
+    const params=new URLSearchParams(location.search);
+    if(params.get("project")&&roles[params.get("identity")])return openProject(params.get("project"),params.get("identity"));
+    const listingRole=roles[params.get("identity")]?params.get("identity"):null;
+    const result=await api("/api/projects"+(listingRole?"?role="+listingRole:""));
     demoProjects=result.examples||null;
-    s.projects=result.projects;s.project=null;s.role=null;s.page="home";render();
+    s.projects=result.projects;s.project=null;s.role=listingRole;s.page="home";render();
     const invite=new URLSearchParams(location.search);
     const projectId=invite.get("project");
     const invitedRole=invite.get("identity");
@@ -176,18 +510,10 @@
   }
   function workspaceRail(active) {
     const view=activeWorkspaceView(), role=s.role||"consultant";
-    let nav="";
-    if(s.project){
-      const entries=role==="consultant"?
-        [["项目待办","home","overview"],["报告与批注","report","report"],["资料与核验","data","data"],["分析与计算","logic","code"],["资料关系图","graph","graph"],["项目沟通","chat","chat"],["文件与交付","files","files"],["版本记录","clock","history"]]:
-        role==="manager"?[["审阅与批准","home","overview"],["报告与批注","report","report"],["依据与关系","graph","graph"],["原始资料","data","sources"],["项目沟通","chat","chat"],["文件与交付","files","files"],["版本记录","clock","history"]]:
-        [["决策与确认","home","overview"],["报告详情","report","report"],["依据与关系","graph","graph"],["原始资料","data","sources"],["项目沟通","chat","chat"],["文件与交付","files","files"]];
-      nav='<div class="rail-project-label" title="'+esc(s.project.title)+'">'+esc(s.project.title)+'</div><nav class="project-destinations" aria-label="项目功能">'+entries.map(([label,icon,key])=>projectNavButton(label,icon,key,view===key)).join("")+'</nav>'+
-        (role==="consultant"?'<details class="rail-more"><summary>更多工具</summary>'+projectNavButton("资料整理方式","files","strategy",view==="strategy")+projectNavButton("原始推导与检索","graph","dependencies",view==="dependencies")+'</details>':'');
-    }
+    const nav=s.project?projectNav(view,role):"";
     return '<aside class="workspace-rail'+(railCollapsed?' is-collapsed':'')+'"><div class="rail-brand-row"><a class="workspace-brand" href="/" data-action="projects"><i>F</i><span>FIELDNOTE<small>咨询项目工作区</small></span></a><button type="button" class="rail-toggle" data-action="toggle-rail" aria-label="收起侧栏"><span class="rail-icon" aria-hidden="true"></span></button></div>'+
       '<nav class="rail-main"><button data-action="projects" class="rail-destination">'+railIcon("home")+'<span>所有项目</span></button><button data-action="new-project" class="rail-destination">'+railIcon("new")+'<span>新建项目</span></button></nav>'+nav+
-      '<section class="rail-history"><h2>最近项目</h2>'+(recentProjects()||'<p>暂无项目</p>')+'</section>'+
+      '<details class="rail-history" '+(localStorage.getItem("fn-recent")==="off"?"":"open")+'><summary>最近项目</summary>'+(recentProjects()||'<p>暂无项目</p>')+'</details>'+
       '<footer><span class="local-status"></span><span>本地项目工作区</span></footer></aside>';
   }
 
@@ -304,7 +630,7 @@
         note+result+'<p class="overview-next">'+next+'</p><dl class="overview-milestones">'+history+'</dl>'+
         (progress.completed_at?'<p class="overview-ended">项目结束于 '+esc(progress.completed_at)+'</p>':"")+'</div></article>';
     }).join("");
-    root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览</span></header>'+
+    root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览 '+(s.role?" · "+roles[s.role][0]:"")+'</span></header>'+
       '<div class="create-wrap overview-wrap"><section class="overview-heading"><div><h1>项目总览</h1><p data-project-count>共 <strong>'+s.projects.length+'</strong> 个项目 · 进行中 '+active+' · 已结束 '+(s.projects.length-active)+'</p></div>'+
       '<button type="button" class="button-primary" data-action="new-project">＋ 新建项目</button></section>'+
       '<div class="overview-list">'+(cards||'<div class="overview-empty"><h2>暂无项目</h2><p>点击上方「新建项目」开始。</p></div>')+'</div>'+
@@ -345,7 +671,7 @@
   }
 
   async function refreshProjectOverview() {
-    const {projects,examples=null}=await api("/api/projects");
+    const {projects,examples=null}=await api("/api/projects"+(s.role?"?role="+s.role:""));
     if(s.page!=="home"||(JSON.stringify(s.projects)===JSON.stringify(projects)&&JSON.stringify(demoProjects)===JSON.stringify(examples))) return;
     if(root.querySelector(".overview-wrap :focus-visible")||document.querySelector("#recent-project-menu,.scrim")) return;
     s.projects=projects;
@@ -363,8 +689,8 @@
       '<details><summary>补充项目说明 <span>选填</span></summary><label class="sr-only" for="project-description">项目说明</label><textarea id="project-description" name="description" rows="2" placeholder="受众、项目背景或审阅重点"></textarea></details></section>'+
       '<section class="create-files" aria-labelledby="create-files-heading"><h2 id="create-files-heading">项目资料</h2><div class="upload-zone" id="project-drop"><span class="upload-symbol" aria-hidden="true">↑</span><div><strong>拖入原始资料</strong><small>支持文本、表格、Word、PDF、PPT 和 JSON，无需整理成固定格式。</small></div><div class="upload-choices"><label class="upload-choice">选择文件<input id="project-files" type="file" multiple accept=".json,.md,.txt,.csv,.tsv,.html,.htm,.xml,.pptx,.docx,.xlsx,.pdf"></label><label class="upload-choice">选择文件夹<input id="project-folder" type="file" webkitdirectory multiple></label></div></div>'+
       '<div id="folder-preview" class="upload-list" aria-live="polite"></div>'+
-      '<div class="project-link-fields"><label for="project-source-links">网页链接 <small>选填</small></label><div class="project-link-entry"><input id="project-source-links" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="粘贴网页链接" aria-describedby="project-link-hint"><button type="button" class="upload-choice" data-action="add-source-link">添加</button></div><small id="project-link-hint" role="status">最多添加 20 个，创建后可在「原始资料」查看。</small><div id="project-link-list" class="upload-list" aria-label="已添加的网页链接"></div></div>'+
-      '<div class="template-row"><div><strong>PPT 模板</strong><small id="selected-template">选填 · 默认沿用站内报告图片的版式</small></div><label class="upload-choice">选择模板<input id="project-template" type="file" accept=".pptx"></label></div></section>'+
+      '<details class="optional-resources"><summary>网页链接与 PPT 模板（选填）</summary><div class="project-link-fields"><label for="project-source-links">网页链接 <small>选填</small></label><div class="project-link-entry"><input id="project-source-links" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="粘贴网页链接" aria-describedby="project-link-hint"><button type="button" class="upload-choice" data-action="add-source-link">添加</button></div><small id="project-link-hint" role="status">最多添加 20 个，创建后可在「原始资料」查看。</small><div id="project-link-list" class="upload-list" aria-label="已添加的网页链接"></div></div>'+
+      '<div class="template-row"><div><strong>PPT 模板</strong><small id="selected-template">选填 · 默认沿用站内报告图片的版式</small></div><label class="upload-choice">选择模板<input id="project-template" type="file" accept=".pptx"></label></div></details></section>'+
       '<footer class="create-actions"><span id="create-status" role="status"></span><button type="submit" class="button-primary">创建项目并识别资料 <span aria-hidden="true">↗</span></button></footer></form>'+
       '<div class="workflow-note"><div><strong>确认依据后生成</strong><span>自动识别资料，关键数据与公式由顾问确认</span></div><div><strong>随时沟通与送审</strong><span>建项即可沟通，复核后的报告进入经理审阅与委员会确认</span></div></div></div></main>';
     pendingFiles=[];
@@ -374,11 +700,12 @@
   function leaveProject(page) {
     closeQuestions();
     if(page==="home"&&s.page!=="home") expandedOverviewProjects.clear();
+    if(s.role==="consultant")s.role=null;
+    if(s.role)demoProjects=null;
     s.project=null;
-    s.role=null;
     s.page=page;
     s.historyVersion=null;
-    history.replaceState(null,"",location.pathname);
+    history.replaceState(null,"",location.pathname+(s.role?"?identity="+s.role:""));
     render();
     window.scrollTo(0,0);
   }
@@ -389,11 +716,11 @@
     return (s.data.market_cards||[]).map(source=>'<div class="source-row"><span class="source-id">'+esc(source.id||"资料")+'</span><div><strong>'+esc(source.report||source.metric||"导入的市场资料")+'</strong><p>'+esc(source.metric||"")+' · '+esc(source.period||"时期未标")+' · '+esc(source.unit||"单位未标")+'</p></div>'+(source.source_url?'<a href="'+esc(source.source_url)+'" target="_blank" rel="noopener">原文 ↗</a>':'')+'</div>').join("");
   }
   function projectFileRows(files=s.project.source_files||[]) {
-    return files.map(file=>'<a class="project-file-row" href="/api/source?project='+encodeURIComponent(s.project.id)+'&path='+encodeURIComponent('sources/'+file.path)+'" target="_blank"><span>'+esc(file.extension.replace(".","").toUpperCase())+'</span><strong>'+esc(file.path)+'</strong><small>'+fmt(file.size)+' B　·　打开原件 ↗</small></a>').join("")||'<p class="empty-note">本项目尚未导入文件夹资料。</p>';
+    return files.map(file=>'<a class="project-file-row" href="/api/source?role='+s.role+'&project='+encodeURIComponent(s.project.id)+'&path='+encodeURIComponent('sources/'+file.path)+'" target="_blank"><span>'+esc(file.extension.replace(".","").toUpperCase())+'</span><strong>'+esc(file.path)+'</strong><small>'+fmt(file.size)+' B　·　打开原件 ↗</small></a>').join("")||'<p class="empty-note">本项目尚未导入文件夹资料。</p>';
   }
   function artifactGroup(files,title,kind) {
     if(!files?.length) return '<section class="artifact-group"><h3>'+title+'</h3><p class="empty-note">尚未提交。</p></section>';
-    return '<section class="artifact-group"><h3>'+title+'</h3>'+files.map((file,index)=>{const url=file.generated?'/api/generated?project='+encodeURIComponent(s.project.id)+'&name='+encodeURIComponent(file.name):'/api/source?project='+encodeURIComponent(s.project.id)+'&path='+encodeURIComponent('submissions/'+(kind==='process'?'process':'result')+'/'+file.path);let preview='';if(file.extension==='.pptx'&&file.text){const pages=file.text.split(/(?=〔第 \d+ 页〕)/).map((text,pageIndex)=>'<article class="pptx-page-preview annotatable" data-content-id="artifact-'+kind+'-'+index+'-page-'+pageIndex+'" data-node="submission-'+(kind==='process'?'process':'result')+'-'+(index+1)+'"><small>汇报页 '+(pageIndex+1)+'</small><pre>'+esc(text.replace(/^〔第 \d+ 页〕\s*/,'').trim())+'</pre></article>').join('');preview='<div class="pptx-report-preview">'+pages+'</div>';}else if(file.text){preview='<pre class="artifact-text">'+esc(file.text)+'</pre>';}else if(file.extension==='.pdf'){preview='<iframe class="artifact-pdf" src="'+url+'"></iframe>';}else{preview='<p class="empty-note">此格式在页面中提供原件查看与下载。</p>';}return '<article class="artifact-card annotatable" data-content-id="artifact-'+kind+'-'+index+'" data-node="submission-'+(kind==='process'?'process':'result')+'-'+(index+1)+'"><header><strong>'+esc(file.name)+'</strong><a href="'+url+'" target="_blank" rel="noopener">打开原件 ↗</a></header>'+preview+'<small>'+fmt(file.size)+' B'+(file.generated?' · 由资料研究流程生成':'')+'</small></article>';}).join('')+'</section>';
+    return '<section class="artifact-group"><h3>'+title+'</h3>'+files.map((file,index)=>{const url=file.generated?'/api/generated?project='+encodeURIComponent(s.project.id)+'&name='+encodeURIComponent(file.name):'/api/source?role='+s.role+'&project='+encodeURIComponent(s.project.id)+'&path='+encodeURIComponent('submissions/'+(kind==='process'?'process':'result')+'/'+file.path);let preview='';if(file.extension==='.pptx'&&file.text){const pages=file.text.split(/(?=〔第 \d+ 页〕)/).map((text,pageIndex)=>'<article class="pptx-page-preview annotatable" data-content-id="artifact-'+kind+'-'+index+'-page-'+pageIndex+'" data-node="submission-'+(kind==='process'?'process':'result')+'-'+(index+1)+'"><small>汇报页 '+(pageIndex+1)+'</small><pre>'+esc(text.replace(/^〔第 \d+ 页〕\s*/,'').trim())+'</pre></article>').join('');preview='<div class="pptx-report-preview">'+pages+'</div>';}else if(file.text){preview='<pre class="artifact-text">'+esc(file.text)+'</pre>';}else if(file.extension==='.pdf'){preview='<iframe class="artifact-pdf" src="'+url+'"></iframe>';}else{preview='<p class="empty-note">此格式在页面中提供原件查看与下载。</p>';}return '<article class="artifact-card annotatable" data-content-id="artifact-'+kind+'-'+index+'" data-node="submission-'+(kind==='process'?'process':'result')+'-'+(index+1)+'"><header><strong>'+esc(file.name)+'</strong><a href="'+url+'" target="_blank" rel="noopener">打开原件 ↗</a></header>'+preview+'<small>'+fmt(file.size)+' B'+(file.generated?' · 由资料研究流程生成':'')+'</small></article>';}).join('')+'</section>';
   }
   function consultantDeliverables() {
     const submissions=s.submissions||{};
@@ -434,8 +761,8 @@
     return tabs.map(([id,label])=>'<button type="button" data-result-tab="'+id+'" aria-pressed="'+(selected===id)+'">'+label+(id==="todo"?'<span data-request-inbox>'+requestInboxBadge()+'</span>':'')+'</button>').join("");
   }
 
-  function liveSalesForm() {
-    if(s.role==="consultant"||!s.assessment||s.final_report) return "";
+  function liveSalesForm(display=false) {
+    if((s.role&&!(display&&s.role==="consultant"))||!s.assessment||s.final_report) return "";
     const presets=[["expected","基准"],["breakeven","回本"],["downside","下行"]];
     const buttons=presets.map(([key,label])=>{
       const value=resolveSalesPreset(key,s.assessment,s.data);
@@ -447,7 +774,7 @@
 
   function projectBase(){
     const report=shownReport();
-    const sales=liveSalesForm();
+    const sales=s.role==="consultant"&&resultTab==="images"?liveSalesForm(true):"";
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(sales)+
       '<div class="result-wrap"><section class="result-content" id="result-content"></section><section class="result-exports">'+generatedDeliverables(false)+'</section></div></main>';
     renderBaseContent();
@@ -459,7 +786,9 @@
     if(!content)return;
     const report=shownReport(),general=generalProject(report);
     let html="";
-    if(resultTab==="ledger")html=ledgerMarkup();
+    if(s.role!=="consultant"&&!reviewReady())html=pageHeading("等待上一步提交","现在可以通过项目沟通联系参与者。");
+    else if(s.role!=="consultant"&&["files","history"].includes(resultTab))html=reviewMaterial(resultTab);
+    else if(resultTab==="ledger")html=ledgerMarkup();
     else if(resultTab==="code")html=pipelineCodeMarkup();
     else if(resultTab==="edit")html=pipelineEditMarkup();
     else if(resultTab==="files")html=pipelineFilesMarkup();
@@ -467,7 +796,7 @@
     else if(resultTab==="final")html=finalPanel();
     else if(resultTab==="todo")html=consultantTodo();
     else if(resultTab==="project-work")html=consultantProjectWork();
-    else if(resultTab==="images")html=(s.role==="consultant"&&!s.final_report?'<div class="report-workbar"><div><h1>当前报告</h1><p>选中报告中的文字可添加批注。</p></div><div><button class="button-secondary" data-workspace-view="edit">编辑报告</button><button class="button-secondary" data-workspace-view="data">核对数据</button>'+sendForReviewButton()+'</div></div>':'')+
+    else if(resultTab==="images")html=(s.role==="consultant"&&!s.final_report?'<div class="report-workbar"><div><h1>展示区</h1><p>选中文字批注后，回工作区处理。</p></div><div><button class="button-secondary" data-workspace-view="desk">返回工作区</button><button class="button-secondary" data-workspace-view="edit">编辑报告</button><button class="button-secondary" data-workspace-view="data">核对数据</button>'+sendForReviewButton()+'</div></div>':'')+
       (report.assessment||general?reportImageViewer():artifactGroup(s.submissions?.results,"汇报结果","result"));
     else if(resultTab==="reasoning")html=pageHeading("推导过程","查看上游输入、执行公式与结论之间的关系。")+baseReasoning(report.nodes||s.nodes);
     else if(resultTab==="graph")html=pageHeading("资料关系图","选中一个节点，查看它采用了哪些依据、影响了哪些结果。")+sourceGraph();
@@ -475,7 +804,7 @@
     else if(resultTab==="comments")html=baseInbox();
     content.innerHTML=html;
     if(resultTab==="images"&&(report.assessment||general))showReportImages(report);
-    root.querySelector(".result-exports").hidden=!["images","sources","reasoning","graph"].includes(resultTab)||!!s.final_report;
+    root.querySelector(".result-exports").hidden=s.role!=="consultant"||!["images","sources","reasoning","graph"].includes(resultTab)||!!s.final_report;
     highlightResult();showInlineComment();prepareContentAnchors();
     root.querySelectorAll("[data-workspace-view]").forEach(b=>{
       if(b.classList.contains("rail-destination")){b.classList.toggle("current",b.dataset.workspaceView===activeWorkspaceView());b.setAttribute("aria-current",b.dataset.workspaceView===activeWorkspaceView()?"page":"false");}
@@ -496,7 +825,7 @@
     let control="";
     if(ref.path){
       const generated=ref.path.startsWith("generated/");
-      const query=new URLSearchParams({project:s.project.id,[generated?"name":"path"]:generated?ref.path.slice(10):ref.path});
+      const query=new URLSearchParams({role:s.role,project:s.project.id,[generated?"name":"path"]:generated?ref.path.slice(10):ref.path});
       control='<a href="/api/'+(generated?"generated":"source")+'?'+esc(query)+'" target="_blank" rel="noopener">打开文件 ↗</a>';
     } else if(ref.node&&s.role==="consultant") control='<button class="text-button" type="button" data-qa-node="'+esc(ref.node)+'">查看推导 ↗</button>';
     else if(ref.comment&&s.role==="consultant") control='<button class="text-button" type="button" data-qa-comment="'+esc(ref.comment)+'">查看沟通 ↗</button>';
@@ -527,7 +856,7 @@
 
   function renderQuestionPage() {
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(
-      '<button type="button" data-action="close-qa">返回项目</button>')+'<div class="result-wrap"><section class="project-qa" id="qa-workspace"></section></div></main>';
+      '<button class="text-button" type="button" data-action="close-qa">返回项目</button>')+'<div class="result-wrap"><section class="project-qa" id="qa-workspace"></section></div></main>';
     renderQuestionContent();
   }
 
@@ -535,7 +864,7 @@
     const content=root.querySelector("#qa-workspace");
     if(!content) return;
     const chat=currentChat();
-    const creating=qaCreating?'<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：改款销量设定讨论"></label>'+
+    const creating=true?'<form id="qa-create" class="qa-form"><label>对话名称<input name="title" maxlength="80" required placeholder="例如：确认本次分析范围"></label>'+
       '<fieldset><legend>可以参与对话的角色</legend>'+Object.entries(roles).map(([role,info])=>'<label><input type="checkbox" name="participants" value="'+role+'" '+(role===s.role?"checked disabled":"")+'>'+esc(info[0])+(role===s.role?"（你）":"")+'</label>').join("")+
       '</fieldset><div><button class="button-primary">创建对话</button><button type="button" class="button-secondary" data-action="cancel-qa-create">取消</button></div></form>':"";
     const messages=chat?.messages.map(({role,text,answer,forwarded_from},index)=>'<article class="qa-turn'+(questionUnread(chat,index)?' qa-unread-reply':'')+'"><div class="qa-question"><small>'+esc(roles[role]?.[0]||role)+'</small><p>'+esc(text)+'</p><button class="text-button" data-qa-forward="'+index+'">转发</button>'+(forwarded_from?'<small>转发自 '+esc(roles[forwarded_from.role]?.[0]||forwarded_from.role)+' · '+esc(forwarded_from.created_at)+'</small>':'')+'</div>'+
@@ -560,9 +889,11 @@
         '<div id="'+id+'" '+(expanded?"":"hidden")+'>'+(expanded?thread:"")+'</div></section>';
     }).join("");
     const model=qaModel?.configured?"AI 模型 · "+qaModel.model:qaModel?"连接模型后可询问项目助手，团队消息始终可用。":"";
-    content.innerHTML='<header class="qa-page-head"><div><h1>项目助手与沟通</h1><p id="qa-model-status">'+esc(model)+'</p></div><div class="review-links"><button class="button-secondary" type="button" data-action="configure-qa">配置 API</button><button class="button-primary" type="button" data-action="new-qa-chat">新建对话</button></div></header>'+
-      creating+'<p class="qa-error" role="status">'+esc(qaError)+'</p><div class="qa-conversations" aria-label="项目对话">'+
-      (conversations||'<p class="empty-note">还没有可参与的对话。</p>')+'</div>';
+    const newForm=content.querySelector("#team-create");
+    content.innerHTML='<header class="qa-page-head"><div><h1>项目沟通</h1><p id="qa-model-status">'+esc(model)+'</p></div><button class="text-button" data-action="configure-qa">配置 API</button></header><p class="qa-error" role="status">'+esc(qaError)+'</p>'+
+      '<details id="team-msg" class="team-box" '+(msgOpen?"open":"")+'><summary>消息 '+chatBadge()+'</summary><div class="qa-conversations">'+(conversations||'<p class="empty-note">还没有项目对话。</p>')+'</div><div class="request-list">'+requestGroups(visibleRequests())+'</div></details>'+
+      '<details id="team-create" class="team-box" '+(composeOpen?"open":"")+'><summary>新建对话</summary>'+(s.project.demo_archive?'<p>归档示例只读。</p>':'<h3>选择参与者</h3>'+creating+'<details class="direct-request"><summary>单独发消息或索取资料</summary>'+quickCommentForm()+'</details>')+'</details>';
+    if(newForm&&composeOpen&&qaCreating)content.querySelector("#team-create").replaceWith(newForm);
   }
 
   function showModelSettings() {
@@ -610,11 +941,12 @@
     if(token!==qaRequest||s.project?.id!==project.id||s.role!==role) return;
     const context=project.id+":"+role;
     if(context===qaInboxContext&&JSON.stringify(listing.chats)===JSON.stringify(qaChats)&&JSON.stringify(model)===JSON.stringify(qaModel)) return;
-    if(qaOpen&&(qaCreating||root.querySelector("#qa-question")?.value||root.querySelector(".qa-references[open]"))) return;
+    const editing=qaOpen&&(root.querySelector("#qa-question")?.value||root.querySelector(".qa-references[open]")||root.querySelector(".request-list :focus"));
     qaInboxContext=context;
     qaChats=listing.chats;
     qaModel=model;
     renderInboxBadge();
+    if(editing)return;
     if(qaChatId&&!currentChat()) qaChatId=null;
     renderQuestionContent();
   }
@@ -655,7 +987,7 @@
     if(!updated||!qaOpen||s.project?.id!==id||s.role!==role) return;
     qaChats=creating?[...qaChats,updated]:qaChats.map(item=>item.id===updated.id?updated:item);
     if(creating){
-      qaCreating=false;
+      qaCreating=false;composeOpen=false;msgOpen=true;
       qaChatId=updated.id;
     }
     qaError="";
@@ -666,18 +998,18 @@
   }
 
   function openQuestions() {
-    if(qaOpen) return;
+    if(qaOpen){renderQuestionContent();return;}
     qaChats=[];
     qaChatId=null;
     qaModel=null;
-    qaOpen=true;
+    qaOpen=true;msgOpen=true;
     render();
     window.scrollTo(0,0);
     void refreshQuestions().catch(error=>toast(error.message,true));
   }
 
   function closeQuestions() {
-    qaOpen=false;
+    qaOpen=false;composeOpen=false;
     qaCreating=false;
     qaError="";
     qaRequest++;
@@ -696,7 +1028,7 @@
       if(s.project?.id!==projectId||s.data.case_id!==caseId||s.assessment.sales_units===units) return;
       const response=await api("/api/current-sales","POST",{project_id:projectId,case_id:caseId,sales_units:units});
       if(s.page!=="base"||s.project?.id!==projectId||s.data.case_id!==caseId) return;
-      Object.assign(s,response,{role:null});
+      Object.assign(s,response,{role:"consultant"});
       if(input.valueAsNumber===units) input.value=String(s.assessment.sales_units);
       salesNeedsRefresh=true;
       if(!window.getSelection()?.toString().trim()&&!document.querySelector(".annotation-dialog")) refreshSalesContent();
@@ -818,7 +1150,8 @@
     if(!item) return;
     const version=s.versions.find(entry=>entry.id===(item.new_version_id||item.version_id));
     const baseCase=version?.case_id||item.case_id;
-    if(baseCase&&baseCase!==s.data.case_id) {
+    closeQuestions();s.page="base";
+    if(s.role==="consultant"&&baseCase&&baseCase!==s.data.case_id) {
       const query=new URLSearchParams({id:s.project.id,case:baseCase});
       const response=await api("/api/project?"+query);
       Object.assign(s,response,{role:s.role});
@@ -1189,6 +1522,7 @@
   }
 
   function renderInboxBadge() {
+    root.querySelectorAll("[data-team-count]").forEach(badge=>badge.innerHTML=unreadAll());
     root.querySelectorAll("[data-request-inbox]").forEach(badge=>badge.innerHTML=requestInboxBadge());
     root.querySelectorAll("[data-qa-inbox]").forEach(badge=>badge.innerHTML=questionInboxBadge());
   }
@@ -1255,11 +1589,12 @@
   }
 
   function sendForReviewButton() {
+    if(s.manager_review?.status==="pending"&&s.role==="consultant"&&!s.final_report)return route("chat","已送审 · 联系项目经理","button-secondary");
     if(!s.final_report&&!s.historyVersion&&s.role==="consultant"&&s.pipeline?.status!=="verified"){
-      return s.pipeline?.job?.status==="running"?'<button class="button-secondary" disabled>报告生成与复核中</button>':'<button class="button-secondary" data-workspace-view="data">完成核验后送审</button>';
+      return s.pipeline?.job?.status==="running"?'<button class="button-secondary" disabled>报告生成与复核中</button>':'<button class="button-primary" data-workspace-view="data" title="先核对数据并通过独立复核">提交给项目经理 · 先核验</button>';
     }
     if(s.final_report||!(s.submissions?.generated?.length||s.submissions?.results?.length)||s.historyVersion) return "";
-    const label=s.manager_review?"重新提交项目经理审阅":"提交给项目经理审阅";
+    const label=s.manager_review?"重新提交给项目经理":"提交给项目经理";
     return '<button class="button-primary" data-action="submit-generated">'+label+'</button>';
   }
 
@@ -1295,9 +1630,9 @@
       (hasFinalNotice()?'<span class="request-new-label">未读</span>':'')+
       '<p>'+esc(final.confirmed_at)+' · '+(final.assessment?fmt(final.assessment.sales_units)+' 辆 · '+cash(final.assessment.net_contribution_yuan)+' · '+esc(final.assessment.recommendation):esc(final.data.report_sections?.[0]?.body||"咨询成果"))+'</p></div>'+
       '<button type="button" class="button-secondary" data-action="view-final-notice">查看最终稿</button></aside>':'';
-    const nextStep=!s.final_report&&s.pipeline?.status!=="verified"?'<section class="next-step"><div><small>下一步</small><h2>核对关键数据，再生成可送审的报告</h2><p>当前输入、原始出处、适用范围和复核结果都在「资料与核验」。</p></div><button class="button-primary" data-workspace-view="data">核对资料</button></section>':"";
+    const nextStep=nextPanel(true);
     return nextStep+notice+'<section class="workbench-header"><div><strong>'+esc(status)+'</strong><p>'+esc(next)+'</p></div><div class="review-links">'+action+share+'</div></section>'+
-      projectReturnNote()+requestWorkspace()+panel("待处理的页面批注",pending.length+" 条 · 来自报告、推导或资料中的文字选区",cards(pending)||'<p class="empty-note">没有待处理意见。</p>')+
+      projectReturnNote()+'<section class="todo-team"><strong>项目沟通 '+chatBadge()+'</strong>'+route("chat","打开消息与新建对话 →")+'</section>'+panel("待处理的页面批注",pending.length+" 条 · 来自报告、推导或资料中的文字选区",cards(pending)||'<p class="empty-note">没有待处理意见。</p>')+
       (done.length?'<details class="consultant-history"><summary>已处理的页面批注（'+done.length+'）</summary>'+cards(done)+'</details>':'');
   }
 
@@ -1346,16 +1681,16 @@
   }
 
   function reviewLinks(report, stage) {
-    if(!report.assessment) return "";
+    if(!report.assessment&&!generalProject(report)) return "";
     return '<div class="review-links">'+["决策汇报.pptx","汇报提纲.md"].map(name=>{
-      const query=new URLSearchParams({project:s.project.id,review:report.id,stage,name});
+      const query=new URLSearchParams({role:s.role,project:s.project.id,review:report.id,stage,name});
       return '<a href="/api/review-report?'+esc(query)+'">'+name+'</a>';
     }).join("")+'</div>';
   }
 
   function reviewFiles(files, kind) {
     return '<ul class="review-files">'+(files||[]).map(file=>{
-      const query=new URLSearchParams({project:s.project.id,path:"submissions/"+kind+"/"+file.path});
+      const query=new URLSearchParams({role:s.role,project:s.project.id,path:"submissions/"+kind+"/"+file.path});
       return '<li><a href="/api/source?'+esc(query)+'" target="_blank" rel="noopener">'+esc(file.name)+'</a></li>';
     }).join("")+'</ul>';
   }
@@ -1454,7 +1789,7 @@
 
   function completedProjectPage() {
     const outcomes=s.page==="archive-results";
-    const controls=outcomes?'<button class="text-button" type="button" data-action="project-top">返回项目</button>':'';
+    const controls="";
     const title=outcomes?"项目成果":s.project.title;
     const cards='<div class="archive-choices"><button type="button" data-action="archive-results"><strong>项目成果</strong><span>查看确认结论并下载最终交付文件</span></button>'+
       '<button type="button" data-action="archive-process"><strong>项目过程</strong><span>进入原项目工作区，查看报告、推导和沟通</span></button></div>';
@@ -1492,7 +1827,7 @@
     s.progress=result.progress;
     renderProgress();
     renderInboxBadge();
-    const list=root.querySelector(".manager-requests > .panel:last-child .panel-body");
+    const list=root.querySelector(".request-list,.manager-requests > .panel:last-child .panel-body");
     const revision=JSON.stringify(result.comments);
     if(list&&list.dataset.messages!==revision&&!list.contains(document.activeElement)&&!document.querySelector(".scrim")&&!window.getSelection()?.toString()){
       const opened=new Set([...list.querySelectorAll(".request-group[open]")].map(group=>group.dataset.requestStatus));
@@ -1547,8 +1882,7 @@
   function renderWork() {
     const committee=s.role==="committee";
     const reviewRole=committee||s.role==="manager";
-    const actions=reviewRole?'<button class="text-button" data-section="'+(s.section==="comments"?"summary":"comments")+'">'+(s.section==="comments"?(committee?"返回成果":"返回审阅"):"项目沟通")+'<span data-request-inbox>'+requestInboxBadge()+'</span></button>':
-      '<button class="text-button" data-action="project-base">项目基座</button>';
+    const actions="";
     const content=reviewRole&&s.section==="comments"?pageHeading("项目沟通","")+requestWorkspace():workBody();
     const banner=s.historyVersion?'<div class="version-banner">正在查看 '+esc(s.historyVersion.label)+' · 历史内容只读<button class="text-button" data-action="latest">回到当前版本</button></div>':'';
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(actions)+
@@ -1676,6 +2010,7 @@
     if(s.page==="home") return projectOverview();
     if(qaOpen&&s.role&&s.project) return renderQuestionPage();
     if(s.page==="archive"||s.page==="archive-results") return completedProjectPage();
+    if(s.page==="desk")return deskPage();
     if(s.page==="base"||!s.role) return projectBase();
     return renderWork();
   }
@@ -1724,26 +2059,22 @@
     try { await navigator.clipboard.writeText(link.toString()); toast("已复制"+roles[role][0]+"身份入口链接。"); }
     catch { window.prompt("复制身份入口链接",link.toString()); }
   }
-  async function openProject(id) {
+  async function openProject(id,role=s.role||"consultant") {
+    await saved;
     clearTimeout(pipelineTimer);
     closeQuestions();
     workChecks=[];
     openRequestId=null;
-    let response=await api("/api/project?id="+encodeURIComponent(id));
-    const initial=response.project.scenarios?.[0];
-    if(!response.final_report&&initial&&initial.id!==response.data.case_id) response=await api("/api/project?id="+encodeURIComponent(id)+"&case="+encodeURIComponent(initial.id));
-    Object.assign(s,response);
-    s.project=response.project;
-    s.page=s.final_report?.completed_at?"archive":"base";
-    s.role="consultant";
-    await api("/api/role","POST",{role:"consultant",project_id:id});
-    s.section="summary";
-    s.historyVersion=null;
+    const response=await api("/api/project?id="+encodeURIComponent(id)+"&role="+role);
+    Object.assign(s,response,{role,historyVersion:null,section:"summary",committee_report:response.committee_report||null});
+    resetDesk();
+    s.page=s.final_report?.completed_at?"archive":role==="consultant"?(s.manager_review?"base":"desk"):"work";
+    resultTab="todo";managerTab="images";committeeTab="images";committeeUnits=null;committeeDetailsOpen=false;
+    void refreshQuestions().catch(()=>{});
     openCommentId=null; salesNeedsRefresh=false;
-    resultTab="images";
     imageIndex=0;
     s.activeNode="";
-    history.replaceState(null,"","?project="+encodeURIComponent(id));
+    history.replaceState(null,"","?project="+encodeURIComponent(id)+"&identity="+role);
     render();
     if(s.pipeline?.job?.status==="running")pipelineTimer=setTimeout(()=>refreshPipeline(false).catch(error=>toast(error.message,true)),1000);
     window.scrollTo(0,0);
@@ -1818,7 +2149,7 @@
       const payload=Object.fromEntries(new FormData(form).entries());
       payload.source_links=[...pendingSourceLinks];
       const folderFiles=[...pendingFiles];
-      if(!folderFiles.length&&!payload.question?.trim())throw Error("请放入客户资料，或写下咨询问题。");
+      if(!folderFiles.length&&!payload.question?.trim()&&!payload.title?.trim())throw Error("请填写项目名称、写下问题或放入资料。");
       const templateFile=form.querySelector("#project-template").files[0];
       if(templateFile&&(templateFile.name.startsWith("~$")||!/\.pptx$/i.test(templateFile.name))) throw Error("请选择有效的 PPTX 模板。");
       const total=folderFiles.reduce((sum,file)=>sum+file.size,templateFile?.size||0);
@@ -1827,16 +2158,17 @@
       payload.files=await encodeFiles(folderFiles,30_000_000);
       payload.files=payload.files.map((item,index)=>({...item,path:folderFiles[index].webkitRelativePath||folderFiles[index].name}));
       await addTemplateToPayload(payload,templateFile);
-      const response=await api("/api/projects","POST",payload);
+      const response=await api("/api/projects","POST",{...payload,role:"consultant"});
       if(!form.isConnected) return;
       Object.assign(s,response);
-      s.page="base";
+      s.page="desk";
       s.role="consultant";
+      resetDesk();
       s.section="summary";
       s.historyVersion=null;
       s.activeNode="";
       openCommentId=null; salesNeedsRefresh=false;
-      resultTab="ledger";
+      resultTab="todo";
       imageIndex=0;
       history.replaceState(null,"","?project="+encodeURIComponent(s.project.id));
       render();
@@ -1910,13 +2242,17 @@
   }
   async function enterRole(role) {
     await salesUpdate;
+    await saved;clearTimeout(pipelineTimer);
     const archivePage=["archive","archive-results"].includes(s.page)?s.page:null;
     openRequestId=null;
     Object.assign(s,await api("/api/role","POST",{role,project_id:s.project.id}));
     const reopen=qaOpen;
     closeQuestions();
     s.role=role;
-    s.page=archivePage||(role==="consultant"?"base":"work");
+    resetDesk();
+    s.page=archivePage||(role==="consultant"?s.manager_review||s.final_report?"base":"desk":"work");
+    history.replaceState(null,"","?project="+encodeURIComponent(s.project.id)+"&identity="+role);
+    void refreshQuestions().catch(()=>{});
     s.section="summary";
     s.historyVersion=null;
     if(role!=="committee") s.committee_report=null;
@@ -2002,7 +2338,7 @@
     const result=await api("/api/comments","POST",{text:form.get("text"),recipient:form.get("recipient"),request_kind:form.get("kind"),request_materials:form.get("kind")==="materials",target_id:role==="manager"?"input":"recommendation",version_id:role==="manager"?currentVersionId():"",role,project_id:s.project.id,case_id:role==="manager"?s.data.case_id:"",sales_context:role==="committee"?committeeUnits:null});
     s.comments=[...s.comments.filter(item=>!requestRecipient(item)),...result.comments];
     openRequestId=result.comment?.id;
-    if(role!=="consultant") s.section="comments";
+    if(qaOpen){msgOpen=true;composeOpen=false;qaCreating=false;}else if(role!=="consultant") s.section="comments";
     render();
     toast("消息已发送。");
   }
@@ -2032,7 +2368,7 @@
   async function applyBaseReview(id,edit) {
     const result=await api("/api/draft-review","POST",{project_id:s.project.id,case_id:s.data.case_id,comment_id:id,...edit});
     if(result.active_version) s.activeNode="sales";
-    Object.assign(s,result,{role:null});
+    Object.assign(s,result,{role:"consultant"});
     render();
     toast(edit.wording?"已在原版本更新措辞和导出。":edit.disposition==="manual"?"已保存待处理说明。":edit.disposition==="reply"?"已保存回复。":edit.value!=null?"已在原版本更新输入并重算。":"已标记维持现状。");
   }
@@ -2094,11 +2430,18 @@
   }
   function activeWorkspaceView(){
     if(qaOpen)return "chat";
+    if(s.page==="desk")return "desk";
     if(s.page==="work")return ({results:"history",submissions:"files",strategy:"strategy",analysis:"code",research:"data",method:"graph",dependencies:"graph",materials:"sources",comments:"messages"})[s.section]||"overview";
     return ({todo:"overview",images:"report",reasoning:"reasoning",graph:"graph",sources:"sources",ledger:"data",code:"code",edit:"edit",files:"files",history:"history",final:"files"})[resultTab]||"overview";
   }
   async function goWorkspace(view){
+    await saved;
+    if(s.historyVersion){Object.assign(s,await api("/api/project?id="+encodeURIComponent(s.project.id)+"&role="+s.role));}
     closeQuestions();
+    if(s.role!=="consultant"&&(!reviewReady()&&view!=="chat"||!["chat","overview","report","graph","sources","files","history","reasoning"].includes(view)))view="overview";
+    if(s.role!=="consultant"&&view!=="overview"&&view!=="chat")desk.review=true;
+    if(view==="desk"&&s.role==="consultant"){s.page="desk";s.historyVersion=null;render();window.scrollTo(0,0);return;}
+    if(view==="tools"){s.page="base";resultTab="project-work";render();return;}
     pipelineEditing=false;
     s.historyVersion=null;
     if(view==="chat"){openQuestions();return;}
@@ -2200,10 +2543,10 @@
     }):run.facts;
   }
   async function refreshPipeline(repaint=false){
-    if(!s.project||s.project.demo_archive)return;
+    if(!s.project||s.project.demo_archive||s.role!=="consultant")return;
     const id=s.project.id,role=s.role;
     const result=await api("/api/pipeline","POST",{action:"get",project_id:id,role:role||"consultant"});
-    if(s.project?.id!==id)return;
+    if(s.project?.id!==id||s.role!==role)return;
     const wasRunning=s.pipeline?.job?.status==="running";
     s.pipeline=result;
     if(repaint&&(resultTab==="ledger"||resultTab==="code"||resultTab==="edit"))renderBaseContent();
@@ -2214,7 +2557,10 @@
       if(slot)slot.outerHTML=pipelineHeading();
     }else if(wasRunning){
       const page=s.page,tab=resultTab;
-      Object.assign(s,await api("/api/project?id="+encodeURIComponent(id)));
+      await saved;
+      const fresh=await api("/api/project?id="+encodeURIComponent(id)+"&role="+role);
+      if(s.project?.id!==id||s.role!==role)return;
+      Object.assign(s,fresh,{workbench:s.workbench});
       s.role=role;s.page=page;resultTab=tab;s.pipeline=result;
       render();
       toast(result.job?.status==="failed"?result.job.error:result.status==="review_failed"?"复核指出需要修改的内容。":"分析结果已保存。",result.job?.status==="failed");
@@ -2470,10 +2816,8 @@
     }
     const qaNode=event.target.closest("[data-qa-node]");
     if(qaNode){
-      closeQuestions();
-      render();
       s.activeNode=qaNode.dataset.qaNode;
-      return switchResult("reasoning");
+      return void goWorkspace("reasoning");
     }
     const qaComment=event.target.closest("[data-qa-comment]");
     if(qaComment){
@@ -2527,6 +2871,7 @@
     const section=event.target.closest("[data-section]");
     const confirm=event.target.closest("[data-confirm-request]");
     if(confirm) return void updateRequest(confirm.dataset.confirmRequest,"confirm").catch(error=>toast(error.message,true));
+    if(section&&section.dataset.section==="comments")return openQuestions();
     if(section){closeQuestions();s.page="work";s.section=section.dataset.section;render();window.scrollTo(0,0);if(s.section==="comments"&&["manager","committee"].includes(s.role)) void refreshRequests().catch(error=>toast(error.message,true));return;}
     const node=event.target.closest("button[data-node]");
     if(node){s.activeNode=node.dataset.node;return render();}
@@ -2587,6 +2932,7 @@
     if(kind==="refresh-requests") return void refreshRequests().catch(error=>toast(error.message,true));
     if(kind==="project-top"&&qaOpen){closeQuestions();render();}
     if(kind==="project-top"){
+      if(s.role==="consultant"&&!s.manager_review&&!s.final_report)return void goWorkspace("desk");
       if(s.final_report?.completed_at){s.page="archive";render();window.scrollTo(0,0);return;}
       s.page=["manager","committee"].includes(s.role)?"work":"base";
       s.section="summary";
@@ -2621,7 +2967,7 @@
     if(kind==="configure-qa") return showModelSettings();
     if(kind==="close-qa"){closeQuestions();return render();}
     if(kind==="new-qa-chat"){qaCreating=true;qaError="";renderQuestionContent();return root.querySelector('#qa-create [name="title"]')?.focus();}
-    if(kind==="cancel-qa-create"){qaCreating=false;qaError="";renderQuestionContent();return void refreshQuestions().catch(()=>{});}
+    if(kind==="cancel-qa-create"){composeOpen=false;qaCreating=false;qaError="";renderQuestionContent();return void refreshQuestions().catch(()=>{});}
     if(kind==="toggle-display-nav"){
       displayCollapsed=!displayCollapsed;
       localStorage.setItem("fieldnote-display-nav",displayCollapsed?"closed":"open");
@@ -2654,7 +3000,7 @@
       leaveProject("home");
       return void refreshProjectOverview().catch(error=>toast(error.message,true));
     }
-    if(kind==="project-base"){s.page="base";s.role=null;resultTab="images";s.historyVersion=null;openCommentId=null; salesNeedsRefresh=false;return render();}
+    if(kind==="project-base"){s.page="base";s.role="consultant";resultTab="images";s.historyVersion=null;openCommentId=null; salesNeedsRefresh=false;return render();}
     if(kind==="open-research"){s.role="consultant";s.page="work";s.section="research";return render();}
     if(kind==="open-submissions"){s.role="consultant";s.page="work";s.section="submissions";return render();}
     if(kind==="open-history"){s.role="consultant";s.page="work";s.section="results";return render();}

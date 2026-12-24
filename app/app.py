@@ -573,7 +573,7 @@ def committee_report(approved: dict, units: int) -> dict:
     nodes = refresh_nodes(data, result, approved["nodes"])
     if units != baseline["sales_units"]:
         next(node for node in nodes if node["id"] == "sales")["source"] = "委员会输入的销量"
-    return {**approved, "data": data, "assessment": result, "nodes": nodes}
+    return {**workbench.clean_review(approved), "data": data, "assessment": result, "nodes": nodes}
 
 
 def save_projects() -> None:
@@ -609,8 +609,8 @@ def create_project(payload: dict, project_id: str | None = None) -> dict:
     if not name:
         name=(question.split("？")[0][:48] if question else Path(files[0].get("path","咨询项目")).stem if files else "咨询项目")
     if not question:
-        question="依据所附原始资料识别客户需要作出的决定，核对关键数据和约束，提出有依据的咨询建议。"
-    if not files and not payload.get("question","").strip():
+        question=("围绕"+name+"明确咨询目标、范围和所需证据。" if not files else "依据所附原始资料识别客户需要作出的决定，核对关键数据和约束，提出有依据的咨询建议。")
+    if not files and not payload.get("question","").strip() and not payload.get("title","").strip():
         raise ValueError("请添加资料或写下咨询问题。")
     if len(name) > 100 or len(question) > 1000:
         raise ValueError("项目名称最多 100 字，研究问题最多 1,000 字。")
@@ -669,10 +669,16 @@ def request_messages(comment: dict) -> list:
              "replacement_text": comment.get("replacement_text", "")}]
 
 
-def make_response() -> dict:
+import workbench
+
+def make_response(role=None) -> dict:
     project = active_project()
+    role=role or ACTIVE_ROLE
+    if role in ('manager','committee'):
+        return workbench.projection(__import__(__name__),project,role)
     final = project.get("final_report")
     return {
+        "workbench": workbench.workspace(project),
         "pipeline": __import__("project_pipeline").public(__import__(__name__),project),
         "project": project_summary(project),
         "projects": workspace_project_summaries(),
@@ -683,9 +689,9 @@ def make_response() -> dict:
         "versions": VERSIONS,
         "text_overrides": TEXT_OVERRIDES,
         "submissions": {"process": active_project().get("consultant_process", []), "results": active_project().get("consultant_results", []), "generated": active_project().get("generated_files", [])},
-        "role": ACTIVE_ROLE,
-        "manager_review": active_project().get("manager_review"),
-        "approved_report": active_project().get("approved_report"),
+        "role": role,
+        "manager_review": workbench.clean_review(project.get("manager_review")),
+        "approved_report": workbench.clean_review(project.get("approved_report")),
         "final_report": active_project().get("final_report"),
         "progress": project_progress(active_project()),
         **strategy_snapshot(),
@@ -698,6 +704,7 @@ def submit_for_manager() -> dict:
     review = {
         "id": uuid.uuid4().hex,
         "status": "pending",
+        "basis": workbench.snapshot(project),
         "submitted_at": now_text(),
         "assessment": deepcopy(RESULT),
         "data": deepcopy(DATA),
@@ -712,6 +719,10 @@ def submit_for_manager() -> dict:
         template = project.get("template_path")
         build_deliverables(DATA, RESULT, NODES, directory,
                            OUTPUTS / "projects" / ACTIVE_PROJECT_ID / "sources" / template if template else None)
+    import shutil
+    original=OUTPUTS/"projects"/ACTIVE_PROJECT_ID/"sources"
+    if original.is_dir():
+        shutil.copytree(original,original.parent/"reviews"/review["id"]/"sources")
     project["manager_review"] = review
     project["status"] = "待项目经理审阅"
     return review
@@ -944,6 +955,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path)
         query = parse_qs(path.query)
+        role=query.get('role',['consultant'])[0]
+        if role not in REVIEW_ROLES and path.path.startswith('/api/'):
+            return self.json_reply({'error':'身份无效。'},400)
+        if role!='consultant':
+            pid=query.get('project',query.get('id',['']))[0]
+            p=PROJECTS.get(pid)
+            if path.path in ('/api/source','/api/generated','/api/review-report','/api/version','/api/original','/api/export/pptx','/api/export/outline'):
+                ok=False
+                if p and workbench.released(p,role):
+                    v=workbench.visible(p,role)
+                    if path.path=='/api/source':
+                        allowed={prefix+f['path'] for key,prefix in [('source_files','sources/'),('consultant_process','submissions/process/'),('consultant_results','submissions/result/')] for f in v.get(key,[])}
+                        ok=query.get('path',[''])[0] in allowed
+                    if path.path=='/api/review-report':
+                        ok=role=='manager' or query.get('stage',[''])[0]=='approved'
+                if not ok:return self.json_reply({'error':'该身份暂不可查看此内容。'},403)
+            if path.path=='/api/projects':
+                return self.json_reply(dict(projects=[project_summary(workbench.visible(q,role)) for q in PROJECTS.values() if q['id']!=DEMO_ARCHIVE_ID]))
         if path.path == "/healthz":
             return self.json_reply({"status": "ok"})
         if path.path == "/published":
@@ -1001,7 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
                 project = PROJECTS.get(query.get("project", [""])[0])
                 if not project:
                     return self.json_reply({"error": "项目不存在。"}, 404)
-                return self.json_reply({"progress": project_progress(project), "final_report": project.get("final_report")})
+                return self.json_reply({"progress": project_progress(project), "final_report": project.get("final_report"), "review_id":(project.get("manager_review") or {}).get("id"),"approval_id":(project.get("approved_report") or {}).get("id")})
         if path.path == "/api/final-file":
             project_id = query.get("project", [""])[0]
             name = query.get("name", [""])[0]
@@ -1029,10 +1058,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_reply({"error": "请先从项目列表选择一个项目。"}, 400)
             with STATE_LOCK:
                 try:
-                    activate_project(project_id, case_override or None)
+                    activate_project(project_id, (case_override or None) if role=="consultant" else None)
                 except KeyError:
                     return self.json_reply({"error": "项目不存在，请回到项目列表。"}, 404)
-                return self.json_reply(make_response())
+                return self.json_reply(make_response(role))
         if path.path == "/api/version":
             ident = query.get("id", [""])[0]
             version = next((item for item in VERSIONS if item["id"] == ident), None)
@@ -1057,12 +1086,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.file_reply(INPUTS / name)
         if path.path == "/api/source":
             project_id = query.get("project", [""])[0]
-            relative = Path(unquote(query.get("path", [""])[0]))
+            relative = Path(query.get("path", [""])[0])
             project_dir = (OUTPUTS / "projects" / project_id).resolve()
+            if role!='consultant' and relative.parts and relative.parts[0]=='sources':
+                p=PROJECTS[project_id]
+                r=p.get('manager_review') if role=='manager' else p.get('approved_report')
+                if r and r.get('basis'):
+                    project_dir=(project_dir/'reviews'/r['id']).resolve()
             requested = (project_dir / relative).resolve()
             if project_id not in PROJECTS or not requested.is_relative_to(project_dir) or not requested.is_file():
                 return self.json_reply({"error": "项目资料不存在。"}, 404)
-            return self.file_reply(requested)
+            return self.file_reply(requested,requested.name if query.get("download") or requested.suffix.lower() in (".html",".htm",".xml") else None)
         if path.path == "/api/generated":
             project_id = query.get("project", [""])[0]
             version_id=query.get("version",[""])[0]
@@ -1170,7 +1204,9 @@ class Handler(BaseHTTPRequestHandler):
                        for turn in chat["messages"][-4:]]
             approved = deepcopy(approved_snapshot(project))
             participants = set(chat["participants"])
-            context = deepcopy({key: value for key, value in project.items() if key != "qa_chats"})
+            audience='committee' if 'committee' in participants else 'manager' if 'manager' in participants else 'consultant'
+            view=workbench.visible(project,audience)
+            context = deepcopy({key: value for key, value in view.items() if key != "qa_chats"})
             context["comments"] = [item for item in context.get("comments", [])
                                    if participants <= {item["role"], request_recipient(item) or "consultant"}]
         try:
@@ -1187,6 +1223,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/studio":
             return self.json_reply({"error":"请在统一项目工作区操作。"},410)
+        if path == "/api/workbench":
+            return workbench.handle(__import__(__name__),self,self.read_body())
         if path == "/api/pipeline":
             import project_pipeline
             return project_pipeline.handle(__import__(__name__),self,self.read_body())
@@ -1211,6 +1249,13 @@ class Handler(BaseHTTPRequestHandler):
                 activate_project(project_id)
             if payload.get("role") in REVIEW_ROLES:
                 ACTIVE_ROLE=payload["role"]
+            if payload.get("role") in ("manager","committee"):
+                if path in ("/api/current-sales","/api/draft-review","/api/work-assumptions","/api/work-export","/api/projects/finalize") or path.endswith('/delete'):
+                    return self.json_reply({'error':'请从顾问工作区维护项目。'},403)
+                if path=="/api/search":
+                    view=workbench.visible(active_project(),ACTIVE_ROLE)
+                    term=str(payload.get("query","")).strip()
+                    return self.json_reply(dict(query=term,results=[n for n in view['nodes'] if term in str(n)]))
             deleting_project = path.startswith("/api/projects/") and path.endswith("/delete")
             if deleting_project:
                 project_id = path.split("/")[3]
@@ -1315,7 +1360,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.json_reply({"error":"请使用项目中已确认的分析结果。"},400)
                     if payload.get("review_id")!=approved["id"] or (project.get("manager_review") or {}).get("status")!="approved":
                         return self.json_reply({"error":"请等待当前送审稿批准。"},409)
-                    project["final_report"]={**deepcopy(approved),"id":uuid.uuid4().hex,"review_id":approved["id"],"confirmed_at":now_text(),"files":[]}
+                    project["final_report"]={**deepcopy(workbench.clean_review(approved)),"id":uuid.uuid4().hex,"review_id":approved["id"],"confirmed_at":now_text(),"files":[]}
                     project["status"]="委员会已确认"
                     save_projects()
                     return self.json_reply({"final_report":project["final_report"],"progress":project_progress(project)})
@@ -1344,7 +1389,7 @@ class Handler(BaseHTTPRequestHandler):
                 project_id = payload["project_id"]
                 if project_id not in PROJECTS:
                     return self.json_reply({"error": "项目不存在。"}, 404)
-                case = payload.get("case_id")
+                case = payload.get("case_id") if ACTIVE_ROLE=="consultant" else None
                 if case and case != PROJECTS[project_id]["case_id"] and case not in PROJECTS[project_id].get("scenario_data", {}):
                     return self.json_reply({"error": "该销量试算已不可用，请重新打开项目。"}, 409)
                 activate_project(project_id, case)
@@ -1463,19 +1508,26 @@ class Handler(BaseHTTPRequestHandler):
                 project_id = payload.get("project_id")
                 if project_id and project_id not in PROJECTS:
                     return self.json_reply({"error": "项目不存在。"}, 404)
-                if role == "committee":
-                    project = PROJECTS[project_id] if project_id else active_project()
-                    approved = approved_snapshot(project)
-                    comments = COMMENTS if project["id"] == ACTIVE_PROJECT_ID else project["comments"]
-                    saved_input = project.get("committee_input", {})
-                    current = committee_report(approved, saved_input["sales_units"]) if approved and approved.get("data") and saved_input.get("review_id") == approved["id"] else None
-                    return self.json_reply({"role": role, "approved_report": approved,
-                                            "committee_report": current, "final_report": project.get("final_report"),
-                                            "comments": requests_for(comments, role), "progress": project_progress(project)})
-                if project_id and project_id != ACTIVE_PROJECT_ID:
-                    activate_project(project_id)
-                ACTIVE_ROLE = role
-                return self.json_reply(make_response())
+                ACTIVE_ROLE=role
+                return self.json_reply(make_response(role))
+            if path=="/api/desk-upload":
+                p=active_project()
+                if ACTIVE_ROLE!='consultant' or p.get('final_report') or p['id']!=payload.get('project_id'):
+                    return self.json_reply({'error':'当前项目不能添加资料。'},403)
+                files=payload.get('files',[])
+                paths={x['path'].casefold() for x in p['source_files']}
+                try:
+                    if len(paths)+len(files)>100:raise ValueError('每个项目最多 100 份资料。')
+                    for f in files:
+                        path=Path(f.get('path',f.get('name',''))).as_posix().casefold()
+                        if path in paths:raise ValueError('存在同名文件，请改名后再添加，原件不会被覆盖。')
+                        paths.add(path)
+                    docs,_=import_project_files(p['id'],files)
+                    p['source_files'].extend(docs)
+                    __import__('project_pipeline').ensure(p)
+                    persist_active()
+                    return self.json_reply(make_response())
+                except (OSError,ValueError) as err:return self.json_reply({'error':str(err)},400)
             if path == "/api/manager-review":
                 if ACTIVE_ROLE != "manager":
                     return self.json_reply({"error": "请从项目经理工作台处理送审稿。"}, 403)
@@ -1510,7 +1562,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not result and data.get("domain")=="general":
                         directory=OUTPUTS/"projects"/ACTIVE_PROJECT_ID/"reviews"/review["id"]/"approved"
                         build_deliverables(data,None,review["nodes"],directory)
-                    project["approved_report"] = {"id": review["id"], "approved_at": now_text(), "assessment": result,
+                    project["approved_report"] = {"id": review["id"], "basis": review.get("basis",{}), "approved_at": now_text(), "assessment": result,
                                                   "data": data, "nodes": refresh_nodes(data, result, review["nodes"]) if result else deepcopy(review["nodes"]),
                                                   "scenarios": deepcopy(review.get("scenarios", [])),
                                                   "results": [{key: value for key, value in item.items() if key != "text"} for item in review["results"]]}
@@ -1700,6 +1752,10 @@ class Handler(BaseHTTPRequestHandler):
                     "report_page": payload.get("report_page") if type(payload.get("report_page")) is int and 0 <= payload["report_page"] < 4 else None,
                     "created_at": now_text(), "resolved": False, "reply": "", "disposition": "pending", "replacement_text": "",
                 }
+                if ACTIVE_ROLE in ("manager","committee"):
+                    record=workbench.released(active_project(),ACTIVE_ROLE) or {}
+                    item.update(version_id='',version_label='审阅稿' if record else '项目沟通',case_id=record.get('data',{}).get('case_id',''),
+                        target_label=next((n['label'] for n in record.get('nodes',[]) if n['id']==item['target_id']),'项目沟通'))
                 COMMENTS.append(item)
                 active_project()["status"] = "收到审阅意见，待顾问处理"
                 persist_active()
