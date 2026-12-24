@@ -2,7 +2,7 @@
   "use strict";
   const nativeFetch=window.fetch.bind(window);
   const home=new URL("./",location.href);
-  const version="pages-20261224-3";
+  const version="pages-20261224-4";
   let booted=false,progress="正在准备分析环境";
   const bootstrap=nativeFetch(new URL("bootstrap.json?v="+version,home)).then(r=>r.json());
   let cachedListing=null;
@@ -23,7 +23,7 @@
   const url=new URL("browser-worker.js?v="+version,home);
   let worker,port;
   try{
-    if(typeof SharedWorker==="function"){worker=new SharedWorker(url,{name:"fieldnote-pages-workspace-v1"});port=worker.port;port.start();}
+    if(typeof SharedWorker==="function"){worker=new SharedWorker(url,{name:"fieldnote-"+version});port=worker.port;port.start();}
     else{worker=new Worker(url);port=worker;}
   }catch(e){fatal(String(e));return}
   worker.onerror=e=>fatal(e.message||"工作区运行环境未能启动");
@@ -72,7 +72,14 @@
       let result=null;
       if(requested.pathname==="/api/projects")result=cachedListing||data.projects;
       else if(requested.pathname==="/api/demo-template")result=data.template;
-      else if(requested.pathname==="/api/project"&&requested.searchParams.get("id")==="demo-completed")result=data.report[requested.searchParams.get("role")||"consultant"];
+      else if(requested.pathname==="/api/project"&&requested.searchParams.get("id")==="demo-completed"){
+        const role=requested.searchParams.get("role")||"consultant";
+        if(["consultant","manager","committee"].includes(role)){
+          const response=await nativeFetch(new URL("bootstrap-"+role+".bin",home));
+          const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
+          result=await new Response(stream).json();
+        }
+      }
       if(result)return new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json; charset=utf-8"}});
     }
     const r=await rpc("request",{path,method,body:body||"",headers,host:location.host});
@@ -152,10 +159,14 @@
   }
   // Export only the stable browser API for functional checks.
   window.FIELDNOTE_BROWSER=Object.freeze({ready,backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
-  bootstrap.then(()=>{
+  bootstrap.then(async()=>{
+    const response=await nativeFetch(new URL("app.bundle.bin?v="+version,home));
+    if(!response.ok)throw Error("页面程序下载失败");
+    const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
+    const source=await new Response(stream).text();
     const script=document.createElement("script");
-    script.src=new URL("app.js?v="+version,home).href;
+    script.src=URL.createObjectURL(new Blob([source],{type:"application/javascript"}));
     script.onerror=()=>fatal("页面程序下载失败");
     document.body.append(script);
-  }).catch(()=>{});
+  }).catch(e=>fatal(String(e)));
 })();

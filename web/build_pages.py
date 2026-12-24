@@ -58,5 +58,11 @@ with zipfile.ZipFile(OUT/'workspace.zip','w',zipfile.ZIP_DEFLATED) as z:
             if n.startswith('pypdf/') or '.dist-info/licenses/' in n:z.writestr('fieldnote/'+n,pdf.read(n))
 for f in ['index.html','browser.js','browser-worker.js','browser_adapter.py','browser.css','status.json','HOSTING.md','bootstrap.json']:
     shutil.copy2(HERE/f,OUT/f)
+# Small compressed startup files let the normal interface appear before Python loads.
+(OUT/'app.bundle.bin').write_bytes(gzip.compress((OUT/'app.js').read_bytes(),compresslevel=9,mtime=0))
+data=json.loads((HERE/'bootstrap.json').read_text(encoding='utf8'))
+(OUT/'bootstrap.json').write_text(json.dumps({k:v for k,v in data.items() if k!='report'},ensure_ascii=False,separators=(',',':')),encoding='utf8')
+for role,report in data['report'].items():
+    (OUT/('bootstrap-'+role+'.bin')).write_bytes(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf8'),compresslevel=9,mtime=0))
 (OUT/'.nojekyll').write_text('')
 print('Built',OUT)
