@@ -20,15 +20,15 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-_web_settings = None
+import local_models
 
 
-def settings():
+def settings(pid=None):
+    if pid in local_models.overrides:
+        return local_models.overrides[pid][0]
     from local_models import endpoints, processes
     if endpoints and all(p.poll() is None for p in processes):
         return endpoints[0]
-    if _web_settings is not None:
-        return _web_settings
     return (
         os.getenv("FIELDNOTE_AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/"),
         os.getenv("FIELDNOTE_AI_MODEL", "").strip(),
@@ -36,10 +36,14 @@ def settings():
     )
 
 
-def model_status():
-    base, model, key = settings()
-    return {"configured": bool(model and key), "model": model, "base_url": base,
-            "has_key": bool(key)}
+def model_status(pid=None):
+    base, model, key = settings(pid)
+    custom=local_models.overrides.get(pid,[])
+    with local_models.for_project(pid):
+        pair=local_models.configs()
+    return dict(configured=bool(model and key),model=model,base_url=base if custom else "",
+                custom=bool(custom),has_key=bool(custom),reviewer=custom[1][1] if len(custom)>1 else "",
+                active_reviewer=pair[1][1] if len(pair)>1 else "")
 
 
 def validate_base(base):
@@ -54,23 +58,35 @@ def validate_base(base):
         raise ModelError("API Base URL 需使用 HTTPS，本机模型可使用回环 HTTP。")
 
 
-def configure_model(payload):
-    global _web_settings
+def test_models(payload):
+    reviewer=payload.get("reviewer","")
+    if not isinstance(reviewer,str) or len(reviewer)>200:raise ModelError("复核模型 ID 无效。")
+    reviewer=reviewer.strip()
     fields = [payload.get(field, "") for field in ("base_url", "model", "api_key")]
     if any(not isinstance(field, str) or len(field) > 2048 for field in fields):
         raise ModelError("请检查 API 配置字段。")
     base, model, key = (field.strip() for field in fields)
     base = base.rstrip("/").removesuffix("/chat/completions")
     validate_base(base)
-    old_base, _, old_key = settings()
-    if not key and old_base == base:
-        key = old_key
     if not model or not key or not key.isascii() or any(char.isspace() for char in key):
         raise ModelError("请填写模型 ID 和该地址对应的有效 API Key。")
     config = base, model, key
     request_completion(config, [{"role": "user", "content": "Reply with OK."}], timeout=18)
-    _web_settings = config
-    return model_status()
+    pair=[config]
+    if reviewer:
+        if reviewer==model:raise ModelError("请使用不同的模型独立复核。")
+        pair.append((base,reviewer,key))
+        request_completion(pair[1],[{"role":"user","content":"Reply with OK."}],timeout=18)
+    return pair
+
+
+def configure_model(payload):
+    pid=payload["project_id"]
+    if payload.get("reset"):
+        local_models.overrides.pop(pid,None)
+    else:
+        local_models.overrides[pid]=test_models(payload)
+    return model_status(pid)
 
 
 def evidence_for(question, project, progress, approved, history):
@@ -82,7 +98,12 @@ def evidence_for(question, project, progress, approved, history):
 
     data = project.get("data") or {}
     if project.get("workbench"):
+        w=project["workbench"]
         add("顾问白板",__import__("workbench").instruction(project))
+        for t in w.get("turns",[]):
+            if not t.get("replay"):add("工作台对话",t["question"]+" "+t["answer"])
+    for line in project.get("shared_steps",[]):add("送审分析步骤",line)
+    for line in project.get("shared_messages",[]):add("项目沟通记录",line)
     add("研究问题", project.get("question") or data.get("question"), node="input")
     add("项目进度", progress["stage"])
     original, reference = original_sales(project)
@@ -92,7 +113,7 @@ def evidence_for(question, project, progress, approved, history):
     add("项目经理审阅说明", review.get("note"))
     final = project.get("final_report")
     for label, snapshot in (("顾问当前稿", project), ("送审稿", review), ("经理批准稿", approved), ("委员会确认稿", final)):
-        if snapshot and snapshot.get("assessment"):
+        if snapshot and (snapshot.get("assessment") or {}).get("sales_units") is not None:
             a=snapshot["assessment"]
             add(label,f"销量 {a['sales_units']:,} 辆；三年净贡献 {money(a['net_contribution_yuan'])}；盈亏平衡 {a['break_even_units']:,} 辆；一次性投入 {a['one_time_cost_yuan']:,} 元；单辆贡献 {a['contribution_per_unit_yuan']:,} 元。建议 {a['recommendation']}。{a['condition']}")
     snapshot = final or approved or project
@@ -129,7 +150,7 @@ def evidence_for(question, project, progress, approved, history):
         add(**ref)
     # Preserve source IDs for citations while selecting a context that fits the model.
     entries=list(evidence.items())
-    priority_terms=("客户原始输入","研究问题","项目进度","顾问当前稿","送审稿","经理批准稿","委员会确认稿","项目经理审阅说明")
+    priority_terms=("顾问白板","送审分析步骤","客户原始输入","研究问题","项目进度","顾问当前稿","送审稿","经理批准稿","委员会确认稿","项目经理审阅说明")
     selected=[(key,ref) for key,ref in entries if any(term in ref["label"] for term in priority_terms)]
     ranked=ranked_excerpts(query,[ref for _,ref in entries],8)
     selected.extend((key,ref) for ref in ranked for key,candidate in entries if ref is candidate)
@@ -155,7 +176,7 @@ INSTRUCTIONS = """你是咨询工作区的项目问答顾问。先直接回答�
 
 
 def answer_with_model(question, project, progress, approved, history):
-    base, model, key = settings()
+    base, model, key = settings(project.get("id"))
     if not (model and key):
         raise ModelError("请先点击「配置 API」，填写并测试模型连接。")
     validate_base(base)

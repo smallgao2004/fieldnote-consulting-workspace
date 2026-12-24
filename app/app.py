@@ -602,7 +602,7 @@ def demo_project_payload(title: str) -> dict:
     }
 
 
-def create_project(payload: dict, project_id: str | None = None) -> dict:
+def create_project(payload: dict, project_id: str | None = None, pair=None, example=False) -> dict:
     global ACTIVE_ROLE
     name = payload.get("title", "").strip()
     question = payload.get("question", "").strip()
@@ -640,6 +640,9 @@ def create_project(payload: dict, project_id: str | None = None) -> dict:
         "active_strategy": "base", "text_overrides": [], "source_links": links,
         "consultant_process": [], "consultant_results": [],
     }
+    project["origin"]=dict(title=payload.get("title",""),question=payload.get("question",""),description=description,files=[f["path"] for f in project["source_files"]],at=project["created_at"],links=links)
+    if example:project['example_copy']=True
+    if pair:local_models.overrides[project_id]=pair
     PROJECTS[project_id] = project
     activate_project(project_id)
     ACTIVE_ROLE = "consultant"
@@ -671,6 +674,7 @@ def request_messages(comment: dict) -> list:
 
 
 import workbench
+import local_models
 
 def make_response(role=None) -> dict:
     project = active_project()
@@ -680,13 +684,15 @@ def make_response(role=None) -> dict:
     final = project.get("final_report")
     return {
         "workbench": workbench.workspace(project),
+        "origin":project.get("origin") or dict(title=project["title"],question=project["question"],description=project["description"],files=[f['path'] for f in project['source_files']],at=project.get('created_at')),
+        "recorded_chats":[c for c in project.get('qa_chats',[]) if 'consultant' in c['participants']],
         "pipeline": __import__("project_pipeline").public(__import__(__name__),project),
         "project": project_summary(project),
         "projects": workspace_project_summaries(),
         "data": final["data"] if final else DATA,
         "assessment": final["assessment"] if final else RESULT,
         "nodes": final["nodes"] if final else NODES,
-        "comments": COMMENTS,
+        "comments": [c for c in COMMENTS if "consultant" in (c["role"],request_recipient(c))],
         "versions": VERSIONS,
         "text_overrides": TEXT_OVERRIDES,
         "submissions": {"process": active_project().get("consultant_process", []), "results": active_project().get("consultant_results", []), "generated": active_project().get("generated_files", [])},
@@ -1008,7 +1014,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if path.path == "/api/project-qa/status":
-            return self.json_reply(model_status())
+            return self.json_reply(model_status(query.get("project",[""])[0]))
         if path.path == "/api/project-qa/chats":
             with STATE_LOCK:
                 project = PROJECTS.get(query.get("project", [""])[0])
@@ -1208,7 +1214,8 @@ class Handler(BaseHTTPRequestHandler):
             audience='committee' if 'committee' in participants else 'manager' if 'manager' in participants else 'consultant'
             view=workbench.visible(project,audience)
             context = deepcopy({key: value for key, value in view.items() if key != "qa_chats"})
-            context["comments"] = [item for item in context.get("comments", [])
+            context["shared_messages"]=workbench.conversations(project,participants)
+            context["comments"] = [item for item in project.get("comments", [])
                                    if participants <= {item["role"], request_recipient(item) or "consultant"}]
         try:
             answer = answer_with_model(message["text"], context, project_progress(context), approved, history)
@@ -1237,6 +1244,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = self.read_body()
             if not isinstance(payload, dict):
                 return self.json_reply({"error": "配置格式无效。"}, 400)
+            pid=payload.get("project_id")
+            if not isinstance(pid,str) or pid not in PROJECTS or pid==DEMO_ARCHIVE_ID or payload.get('role')!='consultant':
+                return self.json_reply({"error":"请从可编辑项目的顾问工作区配置。"},403)
             try:
                 return self.json_reply(configure_model(payload))
             except ModelError as error:
@@ -1244,6 +1254,15 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.read_body()
         if path == "/api/project-qa":
             return self.project_question(payload)
+        pair=None
+        if path=="/api/projects" and payload.get("project_ai"):
+            if payload.get("role")!="consultant" or self.headers.get_content_type()!="application/json" or not isinstance(payload["project_ai"],dict):
+                return self.json_reply({"error":"请检查项目模型配置。"},400)
+            try:
+                from model_qa import test_models
+                pair=test_models(payload.pop("project_ai"))
+            except ModelError as e:
+                return self.json_reply({"error":str(e)},400)
         with STATE_LOCK:
             if path.startswith("/api/projects/") and path.endswith(("/archive","/restore","/delete")):
                 parts=path.split("/")
@@ -1259,6 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif parts[4]=="restore":
                     target.pop("archived_at",None)
                 else:
+                    local_models.overrides.pop(target["id"],None)
                     PROJECTS.pop(target["id"])
                     if ACTIVE_PROJECT_ID==target["id"]:
                         ACTIVE_PROJECT_ID=""
@@ -1506,7 +1526,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_reply({**make_response(), "active_version": version, "affected": affected})
             if path in {"/api/projects", "/api/demo-project"}:
                 try:
-                    result = create_project(demo_project_payload(DEMO_DRAFT_TITLE) if path == "/api/demo-project" else payload)
+                    result = create_project(demo_project_payload(DEMO_DRAFT_TITLE) if path == "/api/demo-project" else payload,pair=pair,example=path=="/api/demo-project")
                 except ValueError as error:
                     return self.json_reply({"error": str(error)}, 400)
                 return self.json_reply(result, 201)
@@ -1758,6 +1778,7 @@ class Handler(BaseHTTPRequestHandler):
                     "sales_context": payload.get("sales_context") if type(payload.get("sales_context")) is int and 0 <= payload["sales_context"] <= 999_999_999 else None,
                     "request_materials": payload.get("request_materials") is True,
                     "request_kind": payload.get("request_kind", ""),
+                    "span": [*payload["span"]] if isinstance(payload.get("span"),list) and len(payload["span"])==4 and all(type(v) is int and 0<=v<=100000 for v in payload["span"]) else None,
                     "report_page": payload.get("report_page") if type(payload.get("report_page")) is int and 0 <= payload["report_page"] < 4 else None,
                     "created_at": now_text(), "resolved": False, "reply": "", "disposition": "pending", "replacement_text": "",
                 }

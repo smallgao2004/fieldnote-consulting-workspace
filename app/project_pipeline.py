@@ -11,7 +11,7 @@ from pathlib import Path
 from datetime import datetime
 
 from consult_core import inventory, calculate, decimal, schema
-from local_models import infer, configs
+from local_models import infer, configs, for_project
 
 JOBS = {}
 FINANCIAL_CODE = """net[元] = sales * contribution - investment
@@ -110,7 +110,8 @@ def ensure(project):
 
 def public(app, project):
     run=deepcopy(ensure(project))
-    run['models']=[c[1] for c in configs()]
+    with for_project(project['id']):
+        run['models']=[c[1] for c in configs()]
     run['job']=deepcopy(JOBS.get(project['id'],{}))
     run['financial']=financial(project['data'])
     run['originals']=[dict(path=f['path'],readable=bool(f.get('text','')),size=f['size']) for f in project.get('source_files',[])]
@@ -252,7 +253,7 @@ def numeric_review(project,run):
 def review(project,run):
     issues=numeric_review(project,run)
     if issues:return dict(ok=False,note=' '.join(issues),model='数据与业务规则核对',at=now())
-    require(configs(),'尚未连接独立复核模型。')
+    require(len(configs())>=2,'请配置与主模型不同的独立复核模型。')
     facts=[f for f in fact_payload(run['facts']) if f['use']]
     check_input=dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],顾问已确认数据=facts,适用范围=run['scope_note'],
                      已执行代码=run['code'],十进制与分数复算结果=run['outputs'],报告=run['sections'],
@@ -365,6 +366,10 @@ def commit(app,project,run):
     app.persist_active()
 
 def background(app,pid,run,operation,sections=None):
+    with for_project(pid):
+        return run_job(app,pid,run,operation,sections)
+
+def run_job(app,pid,run,operation,sections):
     try:
         if operation=='prepare':
             with app.STATE_LOCK:

@@ -241,6 +241,60 @@ class UnifiedWorkflow(unittest.TestCase):
         run['sections'][2]['body']='新增市场规模 999999 亿元。'
         self.assertTrue(any('未匹配' in issue for issue in pipeline.numeric_review(project,run)))
 
+    def test_project_model_scope(self):
+        import local_models,model_qa
+        from concurrent.futures import ThreadPoolExecutor
+        with patch.dict(local_models.overrides,{},clear=True),patch.object(model_qa,"request_completion",return_value="OK"):
+            def create(tag):
+                cfg=dict(base_url="https://example.invalid/v1",model="primary"+tag,reviewer="review"+tag,api_key="test-key-"+tag)
+                return self.call("/api/projects",dict(role="consultant",title="工作区"+tag,question="核对单位",project_ai=cfg))
+            a,b=create("A"),create("B")
+            self.assertNotIn("test-key-",app.STATE_FILE.read_text(encoding="utf8"))
+            self.assertNotIn("test-key-",json.dumps(a))
+            self.assertEqual(self.pipe(a)["models"],["primaryA","reviewA"])
+            aid=a["project"]["id"]
+            for role in ["consultant","manager","committee"]:
+                status=self.call("/api/project-qa/status?project="+aid+"&role="+role)
+                self.assertEqual(status["model"],"primaryA")
+                self.assertNotIn("test-key-",json.dumps(status))
+            with self.assertRaises(HTTPError):
+                self.call("/api/project-qa/settings",dict(project_id=aid,role="manager",reset=True))
+            def run(p):
+                return self.call("/api/workbench",dict(project_id=p["project"]["id"],role="consultant",action="ask",
+                                 revision=0,text="核对目标"))["turns"][0]["answer"]
+            with patch.object(local_models,"infer",side_effect=lambda *a,**kw:local_models.configs()[0][1]):
+                with ThreadPoolExecutor(2) as pool:
+                    self.assertEqual(list(pool.map(run,[a,b])),["primaryA","primaryB"])
+            r=self.pipe(a)
+            r=self.pipe(a,"confirm",revision=r["revision"],facts=[],code="",confirmed=True,scope_note="范围",qualitative=True)
+            seen=[]
+            def infer(i,*args,**kwargs):
+                seen.append(local_models.configs()[i][1])
+                return self.model(i,*args,**kwargs)
+            with patch.object(pipeline,"infer",side_effect=infer):
+                self.pipe(a,"generate",revision=r["revision"])
+                for _ in range(100):
+                    time.sleep(.02)
+                    if self.pipe(a)["job"]["status"]!="running":break
+                self.assertEqual(seen,["primaryA","reviewA"])
+            self.call("/api/project-qa/settings",dict(project_id=aid,role="consultant",reset=True))
+            self.assertFalse(self.call("/api/project-qa/status?project="+aid)["custom"])
+            self.assertEqual(self.pipe(b)["models"],["primaryB","reviewB"])
+
+    def test_example_replay_and_annotation(self):
+        p=self.call('/api/demo-project',{})
+        w=p['workbench']
+        self.assertEqual(len(w['turns']),8)
+        self.assertTrue(all(x['replay'] for x in w['turns']))
+        self.assertEqual(len(w['steps']),3)
+        pid=p['project']['id']
+        mark=dict(project_id=pid,role='consultant',text='待核对',selected_text='销量',section='images',span=[1,0,1,2],report_page=0)
+        self.call('/api/comments',mark)
+        self.assertEqual(self.call('/api/project?id='+pid)['comments'][-1]['span'],mark['span'])
+        m=self.call('/api/project?id='+pid+'&role=manager')
+        self.assertIsNone(m['workbench'])
+        self.assertFalse(m['comments'])
+
     def test_source_changes_invalidate_review_and_conflicts_block(self):
         p=self.call('/api/demo-project',{})
         p=self.verified(p)
