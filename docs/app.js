@@ -1634,7 +1634,7 @@
   }
 
   const commentAIDrafts=new Map(),commentAIPending=new Set();
-  async function openCommentAI(id,start=false){
+  async function openCommentAI(id){
     if(s.role!=='consultant')return;
     const existing=document.querySelector('#comment-ai-panel');
     if(existing){if(existing.dataset.comment===id)return;existing.close();}
@@ -1698,7 +1698,7 @@
         }
       }catch(err){error(err);button.disabled=false;}
     };
-    try{await load();if(start&&!info.messages.length&&!info.closed)await send('请根据这条批注和项目原文，给出具体修改建议与可替换的文字。');}
+    try{await load();}
     catch(err){error(err);}
     if(panel.isConnected)input.focus();
   }
@@ -3806,7 +3806,7 @@
     const forward=event.target.closest("[data-forward]");
     if(forward) return showForwardDialog(forward);
     const ai=event.target.closest('[data-comment-ai]');
-    if(ai)return void openCommentAI(ai.dataset.commentAi,true);
+    if(ai)return void openCommentAI(ai.dataset.commentAi);
     const commentReply=event.target.closest('[data-comment-reply]');
     if(commentReply)return showCommentReply(commentReply.dataset.commentReply);
     const conversation=event.target.closest("[data-qa-chat]");
