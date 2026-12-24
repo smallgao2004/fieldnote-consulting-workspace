@@ -75,6 +75,24 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertTrue(p['data']['review_record']['ok'])
         return p
 
+    def test_archive_restore_and_delete(self):
+        p=self.call('/api/projects',dict(title='归档测试'))
+        pid=p['project']['id']
+        url='/api/projects/'+pid+'/'
+        def manage(op):
+            return {q['id']:q for q in self.call(url+op,dict(role='consultant'))['projects']}
+        with self.assertRaises(HTTPError):
+            self.call(url+'archive',dict(role='manager'))
+        archived=manage('archive')[pid]
+        self.assertTrue(archived['archived_at'])
+        self.assertEqual(archived['progress'],p['progress'])
+        saved=json.loads(app.STATE_FILE.read_text('utf8'))
+        self.assertTrue(next(q for q in saved['projects'] if q['id']==pid)['archived_at'])
+        self.assertEqual(self.call('/api/project?id='+pid)['versions'],p['versions'])
+        self.assertFalse(manage('restore')[pid]['archived_at'])
+        manage('archive')
+        self.assertNotIn(pid,manage('delete'))
+
     def test_review_scope_and_snapshots(self):
         p=self.call('/api/demo-project',{})
         pid=p['project']['id']

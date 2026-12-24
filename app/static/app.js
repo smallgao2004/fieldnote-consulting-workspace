@@ -31,6 +31,47 @@
   let committeeRequest=0;
   let railCollapsed=localStorage.getItem("fieldnote-rail")==="collapsed";
   const expandedOverviewProjects=new Set();
+  let archiveExpanded=false;
+  const railMin=190;
+  const railMax=()=>Math.max(railMin,Math.min(520,Math.floor(innerWidth*.45)));
+  const railDefault=()=>innerWidth<=1000?190:innerWidth<=1200?215:242;
+  let railWidth=Number(localStorage.getItem("fieldnote-rail-width"))||0;
+  function syncRailWidth(){
+    const px=Math.min(railMax(),Math.max(railMin,railWidth||railDefault()));
+    document.documentElement.style.setProperty("--fn-rail-width",px+"px");
+    const handle=root.querySelector(".rail-resize");
+    handle?.setAttribute("aria-valuenow",px);
+    handle?.setAttribute("aria-valuemax",railMax());
+    return px;
+  }
+  function resizeRail(width,commit=true){
+    railWidth=width===0?0:Math.min(railMax(),Math.max(railMin,Math.round(width)));
+    syncRailWidth();
+    if(commit)localStorage.setItem("fieldnote-rail-width",String(railWidth));
+  }
+  syncRailWidth();
+  window.addEventListener("resize",syncRailWidth);
+  root.addEventListener("pointerdown",e=>{
+    const handle=e.target.closest(".rail-resize");
+    if(!handle||e.button!==0||railCollapsed)return;
+    e.preventDefault();
+    const startX=e.clientX,width=syncRailWidth();
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing-rail");
+    handle.onpointermove=ev=>resizeRail(Math.max(railMin,width+ev.clientX-startX),false);
+    handle.onlostpointercapture=()=>{
+      document.body.classList.remove("resizing-rail");
+      handle.onpointermove=null;
+      resizeRail(railWidth);
+    };
+  });
+  root.addEventListener("dblclick",e=>{if(e.target.closest(".rail-resize"))resizeRail(0);});
+  root.addEventListener("keydown",e=>{
+    if(!e.target.matches(".rail-resize"))return;
+    const width=syncRailWidth();
+    const values={ArrowLeft:width-12,ArrowRight:width+12,Home:railMin,End:railMax(),Enter:0};
+    if(Object.hasOwn(values,e.key)){e.preventDefault();resizeRail(values[e.key]);}
+  });
   let demoProjects=null;
   let openingDemo=false;
   const slideNodes=[["recommendation","sales","net","breakeven"],["market_change","market-card-0","market-card-1","market-card-2","scope"],["sales","net","breakeven","investment","contribution"],["scope","verification","recommendation"]];
@@ -415,7 +456,9 @@
     const el=e.target;
     if(!el.isConnected)return;
     if(el.matches("details[data-tree]"))desk?.folders.set(el.dataset.tree,el.open);
-    if(el.matches("details.rail-history"))localStorage.setItem("fn-recent",el.open?"on":"off");
+    if(el.matches(".overview-archive"))archiveExpanded=el.open;
+    if(el.matches(".rail-archive"))localStorage.setItem("fn-archived",el.open?"on":"off");
+    else if(el.matches("details.rail-history"))localStorage.setItem("fn-recent",el.open?"on":"off");
     if(el.matches("#team-msg"))msgOpen=el.open;
     if(el.matches("#team-create")){composeOpen=el.open;qaCreating=el.open;}
   },true);
@@ -511,9 +554,10 @@
   function workspaceRail(active) {
     const view=activeWorkspaceView(), role=s.role||"consultant";
     const nav=s.project?projectNav(view,role):"";
-    return '<aside class="workspace-rail'+(railCollapsed?' is-collapsed':'')+'"><div class="rail-brand-row"><a class="workspace-brand" href="/" data-action="projects"><i>F</i><span>FIELDNOTE<small>咨询项目工作区</small></span></a><button type="button" class="rail-toggle" data-action="toggle-rail" aria-label="收起侧栏"><span class="rail-icon" aria-hidden="true"></span></button></div>'+
+    const label=railCollapsed?"展开侧栏":"收起侧栏";
+    return '<aside class="workspace-rail'+(railCollapsed?' is-collapsed':'')+'"><div class="rail-brand-row"><a class="workspace-brand" href="/" data-action="projects"><i>F</i><span>FIELDNOTE<small>咨询项目工作区</small></span></a><button type="button" class="rail-toggle" data-action="toggle-rail" aria-expanded="'+(!railCollapsed)+'" title="'+label+'" aria-label="'+label+'"><span class="rail-icon" aria-hidden="true"></span></button></div>'+
       '<nav class="rail-main"><button data-action="projects" class="rail-destination">'+railIcon("home")+'<span>所有项目</span></button><button data-action="new-project" class="rail-destination">'+railIcon("new")+'<span>新建项目</span></button></nav>'+nav+
-      '<details class="rail-history" '+(localStorage.getItem("fn-recent")==="off"?"":"open")+'><summary>最近项目</summary>'+(recentProjects()||'<p>暂无项目</p>')+'</details>'+
+      railProjects()+'<div class="rail-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" title="拖动调整宽度，双击恢复默认" tabindex="0" aria-valuemin="'+railMin+'" aria-valuemax="'+railMax()+'" aria-valuenow="'+syncRailWidth()+'"></div>'+
       '<footer><span class="local-status"></span><span>本地项目工作区</span></footer></aside>';
   }
 
@@ -542,13 +586,22 @@
     return railStages.draft;
   }
 
-  function recentProjects() {
-    return s.projects.map(project=>{
+  function railProjects(){
+    const count=s.projects.filter(p=>p.archived_at).length;
+    return '<div class="rail-lists"><details class="rail-history" '+(localStorage.getItem("fn-recent")==="off"?"":"open")+'><summary>最近项目</summary>'+(recentProjects(false)||'<p>暂无项目</p>')+'</details>'+
+      (count?'<details class="rail-history rail-archive" '+(localStorage.getItem("fn-archived")==="on"?"open":"")+'><summary>已归档 · '+count+'</summary>'+recentProjects(true)+'</details>':"")+'</div>';
+  }
+  function projectMenuButton(project,cls){
+    if(s.role&&s.role!=="consultant")return "";
+    return '<button type="button" class="'+cls+'" data-project-menu="'+esc(project.id)+'" aria-label="'+esc(project.title)+'的项目操作" title="项目操作" aria-haspopup="menu" aria-expanded="false">⋯</button>';
+  }
+  function recentProjects(archived=false) {
+    return s.projects.filter(p=>!!p.archived_at===archived).map(project=>{
       const id=esc(project.id), title=esc(project.title);
       const [label,tone]=railStatus(project);
       return '<div class="rail-project-row" data-project-row="'+id+'"><button type="button" data-open="'+id+'" class="rail-project '+(project.id===s.project?.id?"current":"")+'">'+
         '<span class="rail-status" data-tone="'+tone+'" title="'+label+'" role="img" aria-label="'+label+'"></span><span class="rail-project-title" title="'+title+'">'+title+'</span></button>'+
-        '<button type="button" class="rail-project-menu" data-project-menu="'+id+'" aria-label="'+title+'的项目操作" aria-haspopup="menu" aria-expanded="false">⋯</button></div>';
+        projectMenuButton(project,"rail-project-menu")+'</div>';
     }).join("");
   }
 
@@ -575,31 +628,43 @@
   function showProjectMenu(row, x, y) {
     dismissProjectMenu();
     projectMenuTrigger=row.querySelector("[data-project-menu]");
+    const project=s.projects.find(p=>p.id===row.dataset.projectRow);
+    if(!projectMenuTrigger||!project)return;
     projectMenuTrigger.setAttribute("aria-expanded","true");
-    document.body.insertAdjacentHTML("beforeend",'<div id="recent-project-menu" class="recent-project-menu" role="menu" aria-label="项目操作"><button type="button" role="menuitem" data-delete-recent="'+esc(row.dataset.projectRow)+'">删除项目</button></div>');
+    const archived=!!project.archived_at;
+    const icon=path=>'<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+    const archive=archived?"M4 10a8 8 0 1 1 2 8 M4 4v6h6":"M3 4h18v5H3z M5 9v11h14V9 M10 13h4";
+    document.body.insertAdjacentHTML("beforeend",'<div id="recent-project-menu" class="recent-project-menu" role="menu" aria-label="项目操作">'+
+      '<button type="button" role="menuitem" data-manage="'+(archived?"restore":"archive")+'" data-id="'+esc(project.id)+'">'+icon(archive)+(archived?"恢复项目":"归档项目")+'</button>'+
+      '<button type="button" role="menuitem" data-manage="delete" data-id="'+esc(project.id)+'">'+icon("M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7")+'删除项目</button></div>');
     const menu=document.querySelector("#recent-project-menu");
     menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+"px";
     menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+"px";
     menu.firstElementChild.focus({preventScroll:true});
   }
 
-  async function deleteRecentProject(id) {
+  async function manageProject(id,op) {
     const project=s.projects.find(item=>item.id===id);
-    if(!project||!window.confirm("删除「"+project.title+"」？该项目将从工作区移除。")) return;
-    const result=await api("/api/projects/"+encodeURIComponent(id)+"/delete","POST",{});
+    if(!project)return;
+    if(op==="delete"&&!window.confirm("确认删除「"+project.title+"」？删除后无法从工作区恢复。仅想收起项目时，请选择归档。"))return;
+    const result=await api("/api/projects/"+encodeURIComponent(id)+"/"+op,"POST",{project_id:id,role:s.role||"consultant"});
     s.projects=result.projects;
-    if(s.project?.id===id) leaveProject("home");
-    else if(s.page==="home") render();
+    const current=s.project?.id===id;
+    if(current&&op!=="delete")s.project.archived_at=s.projects.find(p=>p.id===id)?.archived_at;
+    if(current&&op==="delete")leaveProject("home");
+    else if(s.page==="home")render();
     else {
-      const rail=root.querySelector(".rail-history");
-      if(rail) rail.innerHTML="<h2>最近项目</h2>"+(recentProjects()||"<p>暂无项目</p>");
+      const rail=root.querySelector(".rail-lists");
+      if(rail)rail.outerHTML=railProjects();
     }
-    toast("项目已删除。");
+    toast(({delete:"项目已删除。",archive:"已移至「已归档」，可右键恢复。",restore:"项目已恢复。"})[op]);
   }
 
   function projectOverview() {
-    const active=s.projects.filter(project=>project.progress?.stage!=="completed").length;
-    const cards=s.projects.map(project=>{
+    const projects=s.projects.filter(p=>!p.archived_at);
+    const archives=s.projects.filter(p=>p.archived_at);
+    const active=projects.filter(project=>project.progress?.stage!=="completed").length;
+    const card=project=>{
       const progress=project.progress||{}, stage=progress.stage||"draft";
       const [label,tone]=railStatus(project);
       const next={
@@ -624,17 +689,19 @@
       const note=project.question?'<p class="overview-question">'+esc(project.question)+'</p>':"";
       const result=project.sales_units==null?"":'<p class="overview-trial">当前销量 <strong>'+fmt(project.sales_units)+' 辆</strong> <span>三年净贡献 <strong>'+cash(project.net_contribution_yuan)+'</strong></span></p>';
       const id=esc(project.id), expanded=expandedOverviewProjects.has(project.id);
-      return '<article class="overview-card"><div class="overview-card-heading"><h2><button type="button" class="overview-toggle" data-overview-toggle="'+id+'" aria-expanded="'+expanded+'" aria-controls="overview-details-'+id+'"><span class="overview-chevron" aria-hidden="true"></span><span><span class="overview-status"><span class="rail-status" data-tone="'+tone+'" aria-hidden="true"></span>'+label+'</span><span class="overview-title">'+esc(project.title)+'</span></span></button></h2>'+
-        '<button type="button" class="button-secondary" data-open="'+id+'">'+(stage==="completed"?"查看项目":"进入项目")+'</button></div>'+
+      return '<article class="overview-card" data-project-row="'+id+'"><div class="overview-card-heading"><h2><button type="button" class="overview-toggle" data-overview-toggle="'+id+'" aria-expanded="'+expanded+'" aria-controls="overview-details-'+id+'"><span class="overview-chevron" aria-hidden="true"></span><span><span class="overview-status"><span class="rail-status" data-tone="'+tone+'" aria-hidden="true"></span>'+label+'</span><span class="overview-title">'+esc(project.title)+'</span></span></button></h2>'+
+        '<button type="button" class="button-secondary" data-open="'+id+'">'+(stage==="completed"?"查看项目":"进入项目")+'</button>'+projectMenuButton(project,"overview-menu")+'</div>'+
         '<div class="overview-details" id="overview-details-'+id+'"'+(expanded?'':' hidden')+'>'+
         note+result+'<p class="overview-next">'+next+'</p><dl class="overview-milestones">'+history+'</dl>'+
         (progress.completed_at?'<p class="overview-ended">项目结束于 '+esc(progress.completed_at)+'</p>':"")+'</div></article>';
-    }).join("");
+    };
+    const cards=projects.map(card).join("");
+    const archived=archives.length?'<details class="overview-archive" '+(archiveExpanded?"open":"")+'><summary>已归档 · '+archives.length+'</summary>'+archives.map(card).join("")+'</details>':"";
     root.innerHTML=workspaceRail("home")+'<main class="create-workspace"><header class="workspace-header"><span>工作区 <b>/</b> 项目总览 '+(s.role?" · "+roles[s.role][0]:"")+'</span></header>'+
-      '<div class="create-wrap overview-wrap"><section class="overview-heading"><div><h1>项目总览</h1><p data-project-count>共 <strong>'+s.projects.length+'</strong> 个项目 · 进行中 '+active+' · 已结束 '+(s.projects.length-active)+'</p></div>'+
+      '<div class="create-wrap overview-wrap"><section class="overview-heading"><div><h1>项目总览</h1><p data-project-count>共 <strong>'+projects.length+'</strong> 个项目 · 进行中 '+active+' · 已结束 '+(projects.length-active)+'</p></div>'+
       '<button type="button" class="button-primary" data-action="new-project">＋ 新建项目</button></section>'+
       '<div class="overview-list">'+(cards||'<div class="overview-empty"><h2>暂无项目</h2><p>点击上方「新建项目」开始。</p></div>')+'</div>'+
-      demoProjectOverview()+'</div></main>';
+      archived+demoProjectOverview()+'</div></main>';
   }
 
   function demoProjectOverview() {
@@ -2725,13 +2792,18 @@
   });
   root.addEventListener("contextmenu",event=>{
     const row=event.target.closest("[data-project-row]");
-    if(!row) return;
+    if(!row?.querySelector("[data-project-menu]"))return;
     event.preventDefault();
     const bounds=row.getBoundingClientRect();
     const keyboard=event.clientX===0&&event.clientY===0;
     showProjectMenu(row,keyboard?bounds.left:event.clientX,keyboard?bounds.bottom:event.clientY);
   });
   document.addEventListener("keydown",event=>{
+    if(event.target.closest("#recent-project-menu")&&["ArrowDown","ArrowUp"].includes(event.key)){
+      event.preventDefault();
+      const menu=event.target.closest("#recent-project-menu");
+      (event.target===menu.firstElementChild?menu.lastElementChild:menu.firstElementChild).focus();
+    }
     if(event.key==="Escape"&&document.querySelector("#recent-project-menu")){
       event.preventDefault();
       dismissProjectMenu(true);
@@ -2781,10 +2853,10 @@
   document.addEventListener("click",event=>{
     const salesPreset=event.target.closest("[data-sales-preset]");
     if(salesPreset) return applySalesPreset(salesPreset);
-    const removeProject=event.target.closest("[data-delete-recent]");
-    if(removeProject){
+    const management=event.target.closest("#recent-project-menu [data-manage]");
+    if(management){
       dismissProjectMenu(true);
-      return void deleteRecentProject(removeProject.dataset.deleteRecent).catch(error=>toast(error.message,true));
+      return void manageProject(management.dataset.id,management.dataset.manage).catch(error=>toast(error.message,true));
     }
     const menuTrigger=event.target.closest("[data-project-menu]");
     if(menuTrigger){
@@ -2989,7 +3061,7 @@
       localStorage.setItem("fieldnote-rail",railCollapsed?"collapsed":"expanded");
       root.querySelector(".workspace-rail").classList.toggle("is-collapsed",railCollapsed);
       action.setAttribute("aria-expanded",String(!railCollapsed));
-      action.setAttribute("aria-label",railCollapsed?"展开工作台":"收起工作台");
+      action.setAttribute("aria-label",railCollapsed?"展开侧栏":"收起侧栏");
       action.title=action.getAttribute("aria-label");
       return;
     }

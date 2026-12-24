@@ -27,7 +27,7 @@ def visible(p, role):
     old=p if shared and not basis and (p.get('final_report') or p.get('id')=='demo-completed') else {}
     files=basis.get('source_files',old.get('source_files',[]))
     links=basis.get('source_links',old.get('source_links',[]))
-    return dict(id=p['id'],title=p['title'],description='',question=data.get('question',''),
+    return dict(id=p['id'],archived_at=p.get('archived_at'),title=p['title'],description='',question=data.get('question',''),
         case_id=data.get('case_id',''),updated_at=p['updated_at'],status=p.get('status',''),
         data=data,assessment=shared.get('assessment'),nodes=shared.get('nodes',[]),
         scenarios=shared.get('scenarios',[]),versions=[],comments=[],source_files=files,source_links=links,

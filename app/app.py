@@ -453,6 +453,7 @@ def project_summary(project: dict) -> dict:
         "domain": current["data"].get("domain","financial"),
         "id": project["id"],
         "demo_archive": project["id"] == DEMO_ARCHIVE_ID,
+        "archived_at": project.get("archived_at"),
         "title": project["title"],
         "description": project["description"],
         "question": current["data"]["question"],
@@ -1244,6 +1245,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/project-qa":
             return self.project_question(payload)
         with STATE_LOCK:
+            if path.startswith("/api/projects/") and path.endswith(("/archive","/restore","/delete")):
+                parts=path.split("/")
+                target=PROJECTS.get(parts[3]) if len(parts)==5 else None
+                if payload.get("role","consultant")!="consultant":
+                    return self.json_reply({"error":"请从咨询顾问工作区管理项目。"},403)
+                if not target:
+                    return self.json_reply({"error":"项目不存在。"},404)
+                if target["id"]==DEMO_ARCHIVE_ID:
+                    return self.json_reply({"error":"归档示例只读。"},409)
+                if parts[4]=="archive":
+                    target.setdefault("archived_at",now_text())
+                elif parts[4]=="restore":
+                    target.pop("archived_at",None)
+                else:
+                    PROJECTS.pop(target["id"])
+                    if ACTIVE_PROJECT_ID==target["id"]:
+                        ACTIVE_PROJECT_ID=""
+                        DATA,RESULT,NODES,COMMENTS,VERSIONS,STRATEGIES,TEXT_OVERRIDES={},{},[],[],[],[],[]
+                        ACTIVE_STRATEGY=""
+                save_projects()
+                return self.json_reply({"projects":workspace_project_summaries()})
             project_id = payload.get("project_id") or ACTIVE_PROJECT_ID
             if project_id in PROJECTS and project_id!=ACTIVE_PROJECT_ID:
                 activate_project(project_id)
@@ -1256,9 +1278,6 @@ class Handler(BaseHTTPRequestHandler):
                     view=workbench.visible(active_project(),ACTIVE_ROLE)
                     term=str(payload.get("query","")).strip()
                     return self.json_reply(dict(query=term,results=[n for n in view['nodes'] if term in str(n)]))
-            deleting_project = path.startswith("/api/projects/") and path.endswith("/delete")
-            if deleting_project:
-                project_id = path.split("/")[3]
             allowed_in_archive = {"/api/projects", "/api/demo-project", "/api/role", "/api/search", "/api/work-evidence"}
             if project_id == DEMO_ARCHIVE_ID and path not in allowed_in_archive:
                 return self.json_reply({"error": "归档示例供查看。请打开新建示例体验修改。"}, 409)
@@ -1491,16 +1510,6 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as error:
                     return self.json_reply({"error": str(error)}, 400)
                 return self.json_reply(result, 201)
-            if deleting_project:
-                if project_id not in PROJECTS:
-                    return self.json_reply({"error": "项目不存在。"}, 404)
-                PROJECTS.pop(project_id)
-                if ACTIVE_PROJECT_ID == project_id:
-                    ACTIVE_PROJECT_ID = ""
-                    DATA, RESULT, NODES, COMMENTS, VERSIONS, STRATEGIES, TEXT_OVERRIDES = {}, {}, [], [], [], [], []
-                    ACTIVE_STRATEGY = ""
-                save_projects()
-                return self.json_reply({"projects": workspace_project_summaries()})
             if path == "/api/role":
                 role = payload.get("role")
                 if role not in {"consultant", "manager", "committee"}:

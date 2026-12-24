@@ -396,7 +396,7 @@ body:has(.workspace-rail) { background: var(--workspace-canvas); color: var(--wo
 .report-image img { display: block; width: 100%; height: auto; }
 .rail-toggle { width: 34px; height: 34px; border: 1px solid var(--workspace-line); background: #fff; border-radius: 8px; color: var(--workspace-ink); font-size: 19px; }
 .workspace-rail.is-collapsed { width: 58px; padding: 14px 11px; }
-.workspace-rail.is-collapsed > :not(.rail-toggle):not(.rail-home):not(.rail-project-home) { display: none; }
+.workspace-rail.is-collapsed > :not(.rail-brand-row) { display: none; }
 .rail-project-home { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 0; border-radius: 7px; color: var(--workspace-ink); background: transparent; font-size: 13px; }
 .rail-project-home:hover { background: #eaeaf1; }
 .workspace-rail.is-collapsed .rail-project-home { width: 34px; justify-content: center; padding: 5px 0; }
