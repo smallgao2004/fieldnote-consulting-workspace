@@ -1093,12 +1093,17 @@
   }
   async function createCollaborationDemo(button){
     if(creatingCollaboration)return;creatingCollaboration=true;
-    if(button){button.disabled=true;button.textContent='正在准备报告副本…';}
+    const progress=()=>{
+      if(button?.isConnected)button.textContent=window.FIELDNOTE_BROWSER&&!FIELDNOTE_BROWSER.booted?
+        FIELDNOTE_BROWSER.progress+' · 准备体验副本':'正在准备报告副本…';
+    };
+    if(button)button.disabled=true;
+    progress();window.addEventListener('fieldnote-runtime-status',progress);
     try{
       const response=await api('/api/demo-project','POST',{mode:'collaboration',role:'consultant'});
       collaborationGuide={id:response.project.id,step:0,paused:false};saveCollaboration();
       await openProject(response.project.id,'manager');
-    }finally{creatingCollaboration=false;if(button?.isConnected){button.disabled=false;button.textContent='创建沟通和修改体验副本';}}
+    }finally{window.removeEventListener('fieldnote-runtime-status',progress);creatingCollaboration=false;if(button?.isConnected){button.disabled=false;button.textContent='创建沟通和修改体验副本';}}
   }
   function collaborationPrefill(){
     if(!activeCollaboration()||(collaborationGuide.paused&&!collaborationGuide.finished)||!collaborationStatus)return;
