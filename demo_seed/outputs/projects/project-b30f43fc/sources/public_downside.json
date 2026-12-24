@@ -1,0 +1,54 @@
+{
+  "case_id": "FDE-02-DOWNSIDE",
+  "question": "判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。",
+  "market_cards": [
+    {
+      "id": "M01",
+      "report": "2023 年 12 月份全国乘用车市场分析",
+      "metric": "全国乘用车零售量",
+      "period": "2023-12，整月",
+      "value": 235.3,
+      "unit": "万辆",
+      "source_url": "https://cada.cn/Trends/info_91_9843.html",
+      "locator": "1.12月全国乘用车市场回顾／零售"
+    },
+    {
+      "id": "M02",
+      "report": "2025 年 12 月份全国乘用车市场分析",
+      "metric": "全国乘用车零售量",
+      "period": "2025-12，整月",
+      "value": 226.1,
+      "unit": "万辆",
+      "source_url": "https://www.cada.cn/Trends/info_91_10424.html",
+      "locator": "1.12月全国乘用车市场回顾／零售"
+    },
+    {
+      "id": "M03",
+      "report": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+      "metric": "全国乘用车零售量",
+      "period": "2026-10-01 至 2026-10-18，部分月",
+      "value": 78.9,
+      "unit": "万辆",
+      "source_url": "https://www.cada.cn/Trends/info_91_10586.html",
+      "locator": "全国乘用车市场零售／10月1-18日"
+    }
+  ],
+  "assumptions": {
+    "evidence_id": "A01",
+    "kind": "客户模拟测算，非市场预测",
+    "launch_year": 2028,
+    "currency": "CNY",
+    "one_time_cost_yuan": 120000000,
+    "contribution_per_unit_yuan": 4000,
+    "sales_horizon": "上市后 3 年，较维持现款的累计增量辆数",
+    "expected_incremental_units": 36000,
+    "downside_incremental_units": 24000,
+    "active_incremental_units": 24000
+  },
+  "brief_outline": [
+    "预算建议与前提",
+    "市场证据与口径局限",
+    "改款测算与盈亏平衡",
+    "客户应补的证据与下一步"
+  ]
+}

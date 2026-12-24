@@ -1,0 +1,4483 @@
+{
+  "project": {
+    "case_id": "FDE-02",
+    "data": {
+      "case_id": "FDE-02",
+      "question": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+      "market_cards": [
+        {
+          "id": "M01",
+          "report": "2023 年 12 月份全国乘用车市场分析",
+          "metric": "全国乘用车零售量",
+          "period": "2023-12，整月",
+          "value": 235.3,
+          "unit": "万辆",
+          "source_url": "https://cada.cn/Trends/info_91_9843.html",
+          "locator": "1.12月全国乘用车市场回顾／零售"
+        },
+        {
+          "id": "M02",
+          "report": "2025 年 12 月份全国乘用车市场分析",
+          "metric": "全国乘用车零售量",
+          "period": "2025-12，整月",
+          "value": 226.1,
+          "unit": "万辆",
+          "source_url": "https://www.cada.cn/Trends/info_91_10424.html",
+          "locator": "1.12月全国乘用车市场回顾／零售"
+        },
+        {
+          "id": "M03",
+          "report": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "metric": "全国乘用车零售量",
+          "period": "2026-10-01 至 2026-10-18，部分月",
+          "value": 78.9,
+          "unit": "万辆",
+          "source_url": "https://www.cada.cn/Trends/info_91_10586.html",
+          "locator": "全国乘用车市场零售／10月1-18日"
+        }
+      ],
+      "assumptions": {
+        "evidence_id": "A01",
+        "kind": "客户模拟测算，非市场预测",
+        "launch_year": 2028,
+        "currency": "CNY",
+        "one_time_cost_yuan": 120000000,
+        "contribution_per_unit_yuan": 4000,
+        "sales_horizon": "上市后 3 年，较维持现款的累计增量辆数",
+        "expected_incremental_units": 36000,
+        "downside_incremental_units": 24000,
+        "active_incremental_units": 36000
+      },
+      "brief_outline": [
+        "预算建议与前提",
+        "市场证据与口径局限",
+        "改款测算与盈亏平衡",
+        "客户应补的证据与下一步"
+      ],
+      "input_source": "public.json",
+      "project_title": "2028 年燃油 SUV 改款 · 新建示例",
+      "evidence_checks": [
+        {
+          "id": "M01",
+          "status": "本地匹配 · 待复核口径",
+          "excerpt": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "location": "协会原文摘录.md"
+        },
+        {
+          "id": "M02",
+          "status": "本地匹配 · 待复核口径",
+          "excerpt": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "location": "协会原文摘录.md"
+        },
+        {
+          "id": "M03",
+          "status": "本地匹配 · 待复核口径",
+          "excerpt": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "location": "协会原文摘录.md"
+        }
+      ],
+      "model": {
+        "code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+        "inputs": [
+          {
+            "id": "expected",
+            "name": "基准三年累计增量销量",
+            "value": "36000",
+            "unit": "辆",
+            "source": "public.json",
+            "locator": "assumptions.expected_incremental_units",
+            "quote": "\"expected_incremental_units\": 36000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "downside",
+            "name": "下行三年累计增量销量",
+            "value": "24000",
+            "unit": "辆",
+            "source": "public.json",
+            "locator": "assumptions.downside_incremental_units",
+            "quote": "\"downside_incremental_units\": 24000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "name": "赛题",
+            "unit": "",
+            "value": "02",
+            "source": "brief.md",
+            "line": 1,
+            "quote": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报",
+            "use": true,
+            "why": "",
+            "id": "reference_x1",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L1；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "计划于",
+            "unit": "年",
+            "value": "2028",
+            "source": "brief.md",
+            "line": 5,
+            "quote": "一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会",
+            "use": true,
+            "why": "",
+            "id": "reference_x2",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L5；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "| 每辆增量销量带来的贡献 |",
+            "unit": "元",
+            "value": "4000",
+            "source": "brief.md",
+            "line": 40,
+            "quote": "| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |",
+            "use": true,
+            "why": "",
+            "id": "reference_x20",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L40；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值33",
+            "unit": "月",
+            "value": "12",
+            "source": "协会原文摘录.md",
+            "line": 5,
+            "quote": "## M01 · 2023 年 12 月份全国乘用车市场分析",
+            "use": true,
+            "why": "",
+            "id": "reference_x33",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L5；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2023",
+            "source": "协会原文摘录.md",
+            "line": 7,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x34",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L7；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "原文位置",
+            "unit": "月",
+            "value": "1.12",
+            "source": "协会原文摘录.md",
+            "line": 7,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x36",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L7；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值37",
+            "unit": "年",
+            "value": "2023",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.",
+            "use": true,
+            "why": "",
+            "id": "reference_x37",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "乘用车市场零售达到",
+            "unit": "辆",
+            "value": "2353000.0",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x39",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同比增长",
+            "unit": "%",
+            "value": "8.5",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x40",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "环比增长",
+            "unit": "%",
+            "value": "13.1",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "23年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x41",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2025",
+            "source": "协会原文摘录.md",
+            "line": 15,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x46",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L15；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "全国乘用车市场零售",
+            "unit": "辆",
+            "value": "2261000.0",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x50",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同比下降",
+            "unit": "%",
+            "value": "14.0",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x51",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "环比增长",
+            "unit": "%",
+            "value": "1.6",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x52",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "M03 · 乘用车车市扫描（",
+            "unit": "年",
+            "value": "2026",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x55",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值56",
+            "unit": "月",
+            "value": "10",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x56",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值57",
+            "unit": "日",
+            "value": "12",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x57",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "至",
+            "unit": "日",
+            "value": "18",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x58",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2026",
+            "source": "协会原文摘录.md",
+            "line": 23,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场",
+            "use": true,
+            "why": "",
+            "id": "reference_x59",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L23；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "全国乘用车市场零售",
+            "unit": "辆",
+            "value": "789000.0",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x71",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同期下降",
+            "unit": "%",
+            "value": "26",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x73",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "较上月同期增长",
+            "unit": "%",
+            "value": "2",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x74",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          }
+        ]
+      },
+      "decision_wording": {
+        "recommendation": "分条件推进",
+        "condition": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。"
+      },
+      "analysis_code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+      "report_sections": [
+        {
+          "title": "预算建议",
+          "body": "分条件推进"
+        },
+        {
+          "title": "成立条件",
+          "body": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。"
+        },
+        {
+          "title": "证据范围",
+          "body": "M01至M02全国乘用车零售量呈下降趋势，M03部分月数据与整月数据不可直接对比，但M03显示同比降幅26%。"
+        },
+        {
+          "title": "立项前核实",
+          "body": "核验M01至M02全国乘用车零售量下降趋势是否持续，确认M03部分月数据与整月数据的对比逻辑。核验全国乘用车零售量与燃油SUV需求的关联性，确保销量预测符合市场趋势。核验三年累计增量销量与盈亏平衡线的匹配性，确保预算投入的合理性。"
+        }
+      ],
+      "review_record": {
+        "ok": true,
+        "note": "销售数据与基准数据相同，盈亏平衡销量计算正确。M03数据部分月不可与整月对比，但未影响计算。",
+        "model": "Qwen3-8B",
+        "at": "2026-12-23 23:27:49"
+      },
+      "analysis_outputs": [
+        {
+          "name": "net",
+          "unit": "元",
+          "expr": "sales * contribution - investment",
+          "refs": [
+            "sales",
+            "contribution",
+            "investment"
+          ],
+          "value": "24000000",
+          "display": "24,000,000元",
+          "label": "三年净贡献"
+        },
+        {
+          "name": "breakeven",
+          "unit": "辆",
+          "expr": "ceil(investment / contribution)",
+          "refs": [
+            "investment",
+            "contribution"
+          ],
+          "value": "30000",
+          "display": "30,000辆",
+          "label": "盈亏平衡销量"
+        },
+        {
+          "name": "baseline_net",
+          "unit": "元",
+          "expr": "expected * contribution - investment",
+          "refs": [
+            "expected",
+            "contribution",
+            "investment"
+          ],
+          "value": "24000000",
+          "display": "24,000,000元",
+          "label": "基准净贡献"
+        },
+        {
+          "name": "downside_net",
+          "unit": "元",
+          "expr": "downside * contribution - investment",
+          "refs": [
+            "downside",
+            "contribution",
+            "investment"
+          ],
+          "value": "-24000000",
+          "display": "-24,000,000元",
+          "label": "下行净贡献"
+        }
+      ],
+      "analysis_facts": [
+        {
+          "id": "investment",
+          "name": "一次性投入",
+          "value": "120000000",
+          "unit": "元",
+          "source": "public.json",
+          "locator": "assumptions.one_time_cost_yuan",
+          "quote": "\"one_time_cost_yuan\": 120000000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "contribution",
+          "name": "单辆增量贡献",
+          "value": "4000",
+          "unit": "元/辆",
+          "source": "public.json",
+          "locator": "assumptions.contribution_per_unit_yuan",
+          "quote": "\"contribution_per_unit_yuan\": 4000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "sales",
+          "name": "当前三年累计增量销量",
+          "value": "36000",
+          "unit": "辆",
+          "source": "public.json",
+          "locator": "assumptions.active_incremental_units",
+          "quote": "\"active_incremental_units\": 36000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "expected",
+          "name": "基准三年累计增量销量",
+          "value": "36000",
+          "unit": "辆",
+          "source": "public.json",
+          "locator": "assumptions.expected_incremental_units",
+          "quote": "\"expected_incremental_units\": 36000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "downside",
+          "name": "下行三年累计增量销量",
+          "value": "24000",
+          "unit": "辆",
+          "source": "public.json",
+          "locator": "assumptions.downside_incremental_units",
+          "quote": "\"downside_incremental_units\": 24000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "market_0",
+          "name": "M01 全国乘用车零售量",
+          "value": "235.3",
+          "unit": "万辆",
+          "source": "public.json",
+          "locator": "market_cards[0].value",
+          "quote": "1.12月全国乘用车市场回顾／零售",
+          "scope": "2023-12，整月；2023 年 12 月份全国乘用车市场分析",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "market_1",
+          "name": "M02 全国乘用车零售量",
+          "value": "226.1",
+          "unit": "万辆",
+          "source": "public.json",
+          "locator": "market_cards[1].value",
+          "quote": "1.12月全国乘用车市场回顾／零售",
+          "scope": "2025-12，整月；2025 年 12 月份全国乘用车市场分析",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "market_2",
+          "name": "M03 全国乘用车零售量",
+          "value": "78.9",
+          "unit": "万辆",
+          "source": "public.json",
+          "locator": "market_cards[2].value",
+          "quote": "全国乘用车市场零售／10月1-18日",
+          "scope": "2026-10-01 至 2026-10-18，部分月；乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "name": "赛题",
+          "unit": "",
+          "value": "02",
+          "source": "brief.md",
+          "line": 1,
+          "quote": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报",
+          "use": true,
+          "why": "",
+          "id": "reference_x1",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L1；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "计划于",
+          "unit": "年",
+          "value": "2028",
+          "source": "brief.md",
+          "line": 5,
+          "quote": "一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会",
+          "use": true,
+          "why": "",
+          "id": "reference_x2",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L5；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "| 每辆增量销量带来的贡献 |",
+          "unit": "元",
+          "value": "4000",
+          "source": "brief.md",
+          "line": 40,
+          "quote": "| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |",
+          "use": true,
+          "why": "",
+          "id": "reference_x20",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L40；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值33",
+          "unit": "月",
+          "value": "12",
+          "source": "协会原文摘录.md",
+          "line": 5,
+          "quote": "## M01 · 2023 年 12 月份全国乘用车市场分析",
+          "use": true,
+          "why": "",
+          "id": "reference_x33",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L5；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2023",
+          "source": "协会原文摘录.md",
+          "line": 7,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x34",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L7；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "原文位置",
+          "unit": "月",
+          "value": "1.12",
+          "source": "协会原文摘录.md",
+          "line": 7,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x36",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L7；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值37",
+          "unit": "年",
+          "value": "2023",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.",
+          "use": true,
+          "why": "",
+          "id": "reference_x37",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "乘用车市场零售达到",
+          "unit": "辆",
+          "value": "2353000.0",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x39",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同比增长",
+          "unit": "%",
+          "value": "8.5",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x40",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "环比增长",
+          "unit": "%",
+          "value": "13.1",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "23年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x41",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2025",
+          "source": "协会原文摘录.md",
+          "line": 15,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x46",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L15；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "全国乘用车市场零售",
+          "unit": "辆",
+          "value": "2261000.0",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x50",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同比下降",
+          "unit": "%",
+          "value": "14.0",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x51",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "环比增长",
+          "unit": "%",
+          "value": "1.6",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x52",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "M03 · 乘用车车市扫描（",
+          "unit": "年",
+          "value": "2026",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x55",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值56",
+          "unit": "月",
+          "value": "10",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x56",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值57",
+          "unit": "日",
+          "value": "12",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x57",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "至",
+          "unit": "日",
+          "value": "18",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x58",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2026",
+          "source": "协会原文摘录.md",
+          "line": 23,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场",
+          "use": true,
+          "why": "",
+          "id": "reference_x59",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L23；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "全国乘用车市场零售",
+          "unit": "辆",
+          "value": "789000.0",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x71",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同期下降",
+          "unit": "%",
+          "value": "26",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x73",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "较上月同期增长",
+          "unit": "%",
+          "value": "2",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x74",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        }
+      ]
+    },
+    "assessment": {
+      "scenario_values": {
+        "36000": 24000000,
+        "24000": -24000000
+      },
+      "model_code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+      "positive_units": 30001,
+      "sales_units": 36000,
+      "one_time_cost_yuan": 120000000,
+      "contribution_per_unit_yuan": 4000,
+      "break_even_units": 30000,
+      "net_contribution_yuan": 24000000,
+      "passes_financial_threshold": true,
+      "recommendation": "分条件推进",
+      "condition": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+      "model_scope": "只使用客户比赛模拟假设计算，未纳入折现、税项、融资和资金机会成本。"
+    },
+    "nodes": [
+      {
+        "id": "source-file-1",
+        "label": "原始文件｜brief.md",
+        "kind": "source",
+        "description": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报 ## 客户与业务背景 一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会，这笔钱值得现在投吗？什么情况出现时，我们应该改变决定？” 咨询团队手里有行业月报、客户测算和往期汇报模板。最费时的环节是把这些材料变成能经得起追问的建议。例如，一份报告写的是全国乘用车零售量，另一份写的是某款 SUV 的销量预测。两组数字放在同一页，读者很容易误以为它们描述的是同一件事。会上如果客户调低销量预期，顾问还要能当场解释哪些结论会随之改变。 ## 参赛任务 请用 AI 编程工具开发一个可运行的咨询汇报助手。顾问输入研究问题、指定资料范围和 PPT 模板后，产品应完成一次从取材到汇报的工作。 1. **搜集并核验资料。** 从公开网页或本地资料包中自动检索相关内容，为关键数字记录出处、统计对象、时期和单位。遇到口径冲突或缺少燃油 SUV 细分数据时，在使用该数字的位置说明它能支持什么判断、还缺什么证据。 2. **形成决策建议。** 结合行业证据和客户假设，给出推进、暂缓或分条件推进的建议。展示一项影响建议的关键测算，让顾问可以修改假设并重新生成结果。决策方向由团队自行判断。 3. **生成并导出汇报。** 按指定模板生成可编辑的 PPT 和配套汇报提纲。PPT 至少有一张能核对数值和单位的图表，提纲要帮助顾问回答“这个数从哪来”和“什么条件会改变建议”。 ## 用户、场景与业务目标 | 用户 | 使用场景 | 业务目标 | | --- | ",
+        "source": "brief.md",
+        "children": []
+      },
+      {
+        "id": "source-file-2",
+        "label": "原始文件｜public.json",
+        "kind": "source",
+        "description": "{ \"case_id\": \"FDE-02\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"万辆\", \"sou",
+        "source": "public.json",
+        "children": [
+          "assumptions",
+          "market-card-0",
+          "market-card-1",
+          "market-card-2"
+        ]
+      },
+      {
+        "id": "source-file-3",
+        "label": "原始文件｜public_downside.json",
+        "kind": "source",
+        "description": "{ \"case_id\": \"FDE-02-DOWNSIDE\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"",
+        "source": "public_downside.json",
+        "children": []
+      },
+      {
+        "id": "source-file-4",
+        "label": "原始文件｜协会原文摘录.md",
+        "kind": "source",
+        "description": "# 中国汽车流通协会原文摘录 供离线核对。以下只摘录本项目引用的零售数字，完整语境见原文。 ## M01 · 2023 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。 原文：https://cada.cn/Trends/info_91_9843.html ## M02 · 2025 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。 原文：https://www.cada.cn/Trends/info_91_10424.html ## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日） 统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。 > 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2% 原文：https://www.cada.cn/Trends/info_91_10586.html",
+        "source": "协会原文摘录.md",
+        "children": []
+      },
+      {
+        "id": "source-file-5",
+        "label": "原始文件｜__template__/四页客户汇报基础模板.pptx",
+        "kind": "source",
+        "description": "〔第 1 页〕 FIELDNOTE / 客户汇报模板 · 第 1 页 预算建议与成立条件 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 1 / 4 〔第 2 页〕 FIELDNOTE / 客户汇报模板 · 第 2 页 市场证据与口径 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 2 / 4 〔第 3 页〕 FIELDNOTE / 客户汇报模板 · 第 3 页 情景测算与盈亏平衡 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 3 / 4 〔第 4 页〕 FIELDNOTE / 客户汇报模板 · 第 4 页 立项前核实的问题 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 4 / 4",
+        "source": "__template__/四页客户汇报基础模板.pptx",
+        "children": []
+      },
+      {
+        "id": "input",
+        "label": "原始研究要求",
+        "kind": "source",
+        "description": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+        "source": "创建项目时填写的研究要求",
+        "children": [
+          "requirements"
+        ]
+      },
+      {
+        "id": "requirements",
+        "label": "需求解读与可交付结论",
+        "kind": "evidence",
+        "description": "委员会需要决定是否授权改款预算及何时改变建议。以维持现款为比较对象，用上市后三年累计增量测算财务门槛，并单独核验市场证据能否支持销量。将建议、市场、测算和核实事项做成四页汇报。",
+        "source": "项目研究要求、客户测算口径与四页模板",
+        "children": [
+          "market",
+          "assumptions",
+          "recommendation"
+        ]
+      },
+      {
+        "id": "reference_x74",
+        "label": "较上月同期增长",
+        "kind": "source",
+        "description": "2 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x73",
+        "label": "同期下降",
+        "kind": "source",
+        "description": "26 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x71",
+        "label": "全国乘用车市场零售",
+        "kind": "source",
+        "description": "789000.0 辆；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x59",
+        "label": "覆盖时期",
+        "kind": "source",
+        "description": "2026 ；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x58",
+        "label": "至",
+        "kind": "source",
+        "description": "18 日；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x57",
+        "label": "数值57",
+        "kind": "source",
+        "description": "12 日；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x56",
+        "label": "数值56",
+        "kind": "source",
+        "description": "10 月；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x55",
+        "label": "M03 · 乘用车车市扫描（",
+        "kind": "source",
+        "description": "2026 年；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x52",
+        "label": "环比增长",
+        "kind": "source",
+        "description": "1.6 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x51",
+        "label": "同比下降",
+        "kind": "source",
+        "description": "14.0 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x50",
+        "label": "全国乘用车市场零售",
+        "kind": "source",
+        "description": "2261000.0 辆；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x46",
+        "label": "覆盖时期",
+        "kind": "source",
+        "description": "2025 ；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x41",
+        "label": "环比增长",
+        "kind": "source",
+        "description": "13.1 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x40",
+        "label": "同比增长",
+        "kind": "source",
+        "description": "8.5 %；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x39",
+        "label": "乘用车市场零售达到",
+        "kind": "source",
+        "description": "2353000.0 辆；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x37",
+        "label": "数值37",
+        "kind": "source",
+        "description": "2023 年；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x36",
+        "label": "原文位置",
+        "kind": "source",
+        "description": "1.12 月；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x34",
+        "label": "覆盖时期",
+        "kind": "source",
+        "description": "2023 ；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x33",
+        "label": "数值33",
+        "kind": "source",
+        "description": "12 月；",
+        "source": "协会原文摘录.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x20",
+        "label": "| 每辆增量销量带来的贡献 |",
+        "kind": "source",
+        "description": "4000 元；",
+        "source": "brief.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x2",
+        "label": "计划于",
+        "kind": "source",
+        "description": "2028 年；",
+        "source": "brief.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "reference_x1",
+        "label": "赛题",
+        "kind": "source",
+        "description": "02 ；",
+        "source": "brief.md",
+        "children": [
+          "net",
+          "breakeven"
+        ]
+      },
+      {
+        "id": "market-card-0",
+        "label": "M01｜全国乘用车零售量",
+        "kind": "evidence",
+        "description": "235.3 万辆，覆盖 2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+        "source": "2023 年 12 月份全国乘用车市场分析",
+        "url": "https://cada.cn/Trends/info_91_9843.html",
+        "children": [
+          "market"
+        ]
+      },
+      {
+        "id": "market-card-1",
+        "label": "M02｜全国乘用车零售量",
+        "kind": "evidence",
+        "description": "226.1 万辆，覆盖 2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+        "source": "2025 年 12 月份全国乘用车市场分析",
+        "url": "https://www.cada.cn/Trends/info_91_10424.html",
+        "children": [
+          "market"
+        ]
+      },
+      {
+        "id": "market-card-2",
+        "label": "M03｜全国乘用车零售量",
+        "kind": "evidence",
+        "description": "78.9 万辆，覆盖 2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。",
+        "source": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "url": "https://www.cada.cn/Trends/info_91_10586.html",
+        "children": [
+          "market"
+        ]
+      },
+      {
+        "id": "market",
+        "label": "汇总市场证据及口径",
+        "kind": "evidence",
+        "description": "2023 年 12 月份全国乘用车市场分析：全国乘用车零售量 235.3 万辆（2023-12，整月）；2025 年 12 月份全国乘用车市场分析：全国乘用车零售量 226.1 万辆（2025-12，整月）；乘用车车市扫描（2026 年 10 月 12 日至 18 日）：全国乘用车零售量 78.9 万辆（2026-10-01 至 2026-10-18，部分月）",
+        "source": "public.json",
+        "children": [
+          "market_change",
+          "scope",
+          "slide2"
+        ]
+      },
+      {
+        "id": "market_change",
+        "label": "市场数值比较",
+        "kind": "calculation",
+        "description": "（226.1 ÷ 235.3 − 1）× 100% = -3.9%。前两项对象、单位和整月月份相同，用于市场背景判断。",
+        "source": "基于导入 JSON 中前两项数值计算",
+        "children": [
+          "slide2"
+        ]
+      },
+      {
+        "id": "assumptions",
+        "label": "客户测算输入",
+        "kind": "source",
+        "description": "从导入的客户测算文件提取一次性投入、单辆贡献和累计增量销量。",
+        "source": "public.json",
+        "children": [
+          "investment",
+          "contribution",
+          "sales"
+        ]
+      },
+      {
+        "id": "investment",
+        "label": "一次性投入 12,000 万元",
+        "kind": "客户输入",
+        "description": "上市前一次性改款投入 12,000 万元。",
+        "source": "输入 JSON，one_time_cost_yuan",
+        "children": [
+          "breakeven",
+          "net"
+        ]
+      },
+      {
+        "id": "contribution",
+        "label": "单辆增量贡献 4,000 元",
+        "kind": "客户输入",
+        "description": "每辆相对现款增量销量贡献 4,000 元。",
+        "source": "输入 JSON，contribution_per_unit_yuan",
+        "children": [
+          "breakeven",
+          "net"
+        ]
+      },
+      {
+        "id": "sales",
+        "label": "当前销量假设 36,000 辆",
+        "kind": "客户输入",
+        "description": "上市后三年相对维持现款的累计增量销量为 36,000 辆。",
+        "source": "输入 JSON，active_incremental_units",
+        "children": [
+          "net"
+        ]
+      },
+      {
+        "id": "breakeven",
+        "label": "盈亏平衡销量 30,000 辆",
+        "kind": "calculation",
+        "description": "盈亏平衡销量 30,000 辆。执行代码 ceil(investment / contribution)",
+        "source": "ceil(investment / contribution)",
+        "children": [
+          "recommendation",
+          "slide3"
+        ]
+      },
+      {
+        "id": "net",
+        "label": "三年净贡献 +2,400 万元",
+        "kind": "calculation",
+        "description": "三年净贡献 +2,400 万元。执行代码 sales * contribution - investment",
+        "source": "sales * contribution - investment",
+        "children": [
+          "recommendation",
+          "slide3"
+        ]
+      },
+      {
+        "id": "scope",
+        "label": "市场证据能支持什么",
+        "kind": "evidence",
+        "description": "整月全国乘用车零售量用于描述市场背景。部分月按各自覆盖期单独列示。立项还需燃油 SUV 细分零售、目标车型销量基线、可归因的改款增量和经销商预测。",
+        "source": "市场卡统计对象与时期，及客户决策问题",
+        "children": [
+          "recommendation",
+          "slide2",
+          "verification"
+        ]
+      },
+      {
+        "id": "recommendation",
+        "label": "分条件推进｜立项建议",
+        "kind": "decision",
+        "description": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+        "source": "规则：净贡献为正且车型证据待核时分条件推进；净贡献为零或为负时暂缓立项。",
+        "children": [
+          "slide1",
+          "verification",
+          "outline"
+        ]
+      },
+      {
+        "id": "verification",
+        "label": "验证计划与预算复议",
+        "kind": "decision",
+        "description": "市场团队核对目标细分和竞品。产品与渠道团队分别验证现款基线、改款增量与订单。财务核对单辆贡献和投入后重算，再提交预算委员会。",
+        "source": "市场证据缺口与客户测算敏感性",
+        "children": [
+          "slide4"
+        ]
+      },
+      {
+        "id": "slide1",
+        "label": "PPT 第 1 页｜预算建议",
+        "kind": "report",
+        "description": "分条件推进，含成立条件。",
+        "source": "立项建议与客户假设",
+        "children": [
+          "outline"
+        ]
+      },
+      {
+        "id": "slide2",
+        "label": "PPT 第 2 页｜市场证据图表",
+        "kind": "report",
+        "description": "全国乘用车年度十二月对照及部分月 M03 口径说明，注明对象、时期、单位及出处。",
+        "source": "M01、M02、M03 及协会网页",
+        "children": [
+          "outline"
+        ]
+      },
+      {
+        "id": "slide3",
+        "label": "PPT 第 3 页｜情景测算",
+        "kind": "report",
+        "description": "销量、30,000 辆盈亏平衡销量及三年净贡献比较。",
+        "source": "客户模拟数据与公式",
+        "children": [
+          "outline"
+        ]
+      },
+      {
+        "id": "slide4",
+        "label": "PPT 第 4 页｜立项前核实",
+        "kind": "report",
+        "description": "列出待补细分证据和它会怎样改变立项建议。",
+        "source": "市场证据适用范围与决策规则",
+        "children": [
+          "outline"
+        ]
+      },
+      {
+        "id": "outline",
+        "label": "汇报提纲",
+        "kind": "report",
+        "description": "保留来源、计算公式、口径限制和销量变化条件。",
+        "source": "全部四页输出内容",
+        "children": []
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "FDE-02",
+        "label": "36,000 辆销量试算",
+        "file": "public.json",
+        "sales_units": 36000,
+        "net_contribution_yuan": 24000000
+      },
+      {
+        "id": "FDE-02-DOWNSIDE",
+        "label": "24,000 辆销量试算",
+        "file": "public_downside.json",
+        "sales_units": 24000,
+        "net_contribution_yuan": -24000000
+      }
+    ],
+    "scenario_data": {
+      "FDE-02": {
+        "data": {
+          "case_id": "FDE-02",
+          "question": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+          "market_cards": [
+            {
+              "id": "M01",
+              "report": "2023 年 12 月份全国乘用车市场分析",
+              "metric": "全国乘用车零售量",
+              "period": "2023-12，整月",
+              "value": 235.3,
+              "unit": "万辆",
+              "source_url": "https://cada.cn/Trends/info_91_9843.html",
+              "locator": "1.12月全国乘用车市场回顾／零售"
+            },
+            {
+              "id": "M02",
+              "report": "2025 年 12 月份全国乘用车市场分析",
+              "metric": "全国乘用车零售量",
+              "period": "2025-12，整月",
+              "value": 226.1,
+              "unit": "万辆",
+              "source_url": "https://www.cada.cn/Trends/info_91_10424.html",
+              "locator": "1.12月全国乘用车市场回顾／零售"
+            },
+            {
+              "id": "M03",
+              "report": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+              "metric": "全国乘用车零售量",
+              "period": "2026-10-01 至 2026-10-18，部分月",
+              "value": 78.9,
+              "unit": "万辆",
+              "source_url": "https://www.cada.cn/Trends/info_91_10586.html",
+              "locator": "全国乘用车市场零售／10月1-18日"
+            }
+          ],
+          "assumptions": {
+            "evidence_id": "A01",
+            "kind": "客户模拟测算，非市场预测",
+            "launch_year": 2028,
+            "currency": "CNY",
+            "one_time_cost_yuan": 120000000,
+            "contribution_per_unit_yuan": 4000,
+            "sales_horizon": "上市后 3 年，较维持现款的累计增量辆数",
+            "expected_incremental_units": 36000,
+            "downside_incremental_units": 24000,
+            "active_incremental_units": 36000
+          },
+          "brief_outline": [
+            "预算建议与前提",
+            "市场证据与口径局限",
+            "改款测算与盈亏平衡",
+            "客户应补的证据与下一步"
+          ],
+          "input_source": "public.json",
+          "project_title": "2028 年燃油 SUV 改款 · 新建示例",
+          "evidence_checks": [
+            {
+              "id": "M01",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+              "location": "协会原文摘录.md"
+            },
+            {
+              "id": "M02",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+              "location": "协会原文摘录.md"
+            },
+            {
+              "id": "M03",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+              "location": "协会原文摘录.md"
+            }
+          ]
+        },
+        "assessment": {
+          "scenario_values": {},
+          "model_code": "",
+          "positive_units": 30001,
+          "sales_units": 36000,
+          "one_time_cost_yuan": 120000000,
+          "contribution_per_unit_yuan": 4000,
+          "break_even_units": 30000,
+          "net_contribution_yuan": 24000000,
+          "passes_financial_threshold": true,
+          "recommendation": "分条件推进",
+          "condition": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+          "model_scope": "只使用客户比赛模拟假设计算，未纳入折现、税项、融资和资金机会成本。"
+        },
+        "nodes": [
+          {
+            "id": "source-file-1",
+            "label": "原始文件｜brief.md",
+            "kind": "source",
+            "description": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报 ## 客户与业务背景 一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会，这笔钱值得现在投吗？什么情况出现时，我们应该改变决定？” 咨询团队手里有行业月报、客户测算和往期汇报模板。最费时的环节是把这些材料变成能经得起追问的建议。例如，一份报告写的是全国乘用车零售量，另一份写的是某款 SUV 的销量预测。两组数字放在同一页，读者很容易误以为它们描述的是同一件事。会上如果客户调低销量预期，顾问还要能当场解释哪些结论会随之改变。 ## 参赛任务 请用 AI 编程工具开发一个可运行的咨询汇报助手。顾问输入研究问题、指定资料范围和 PPT 模板后，产品应完成一次从取材到汇报的工作。 1. **搜集并核验资料。** 从公开网页或本地资料包中自动检索相关内容，为关键数字记录出处、统计对象、时期和单位。遇到口径冲突或缺少燃油 SUV 细分数据时，在使用该数字的位置说明它能支持什么判断、还缺什么证据。 2. **形成决策建议。** 结合行业证据和客户假设，给出推进、暂缓或分条件推进的建议。展示一项影响建议的关键测算，让顾问可以修改假设并重新生成结果。决策方向由团队自行判断。 3. **生成并导出汇报。** 按指定模板生成可编辑的 PPT 和配套汇报提纲。PPT 至少有一张能核对数值和单位的图表，提纲要帮助顾问回答“这个数从哪来”和“什么条件会改变建议”。 ## 用户、场景与业务目标 | 用户 | 使用场景 | 业务目标 | | --- | ",
+            "source": "brief.md",
+            "children": []
+          },
+          {
+            "id": "source-file-2",
+            "label": "原始文件｜public.json",
+            "kind": "source",
+            "description": "{ \"case_id\": \"FDE-02\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"万辆\", \"sou",
+            "source": "public.json",
+            "children": [
+              "assumptions",
+              "market-card-0",
+              "market-card-1",
+              "market-card-2"
+            ]
+          },
+          {
+            "id": "source-file-3",
+            "label": "原始文件｜public_downside.json",
+            "kind": "source",
+            "description": "{ \"case_id\": \"FDE-02-DOWNSIDE\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"",
+            "source": "public_downside.json",
+            "children": []
+          },
+          {
+            "id": "source-file-4",
+            "label": "原始文件｜协会原文摘录.md",
+            "kind": "source",
+            "description": "# 中国汽车流通协会原文摘录 供离线核对。以下只摘录本项目引用的零售数字，完整语境见原文。 ## M01 · 2023 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。 原文：https://cada.cn/Trends/info_91_9843.html ## M02 · 2025 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。 原文：https://www.cada.cn/Trends/info_91_10424.html ## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日） 统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。 > 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2% 原文：https://www.cada.cn/Trends/info_91_10586.html",
+            "source": "协会原文摘录.md",
+            "children": []
+          },
+          {
+            "id": "source-file-5",
+            "label": "原始文件｜__template__/四页客户汇报基础模板.pptx",
+            "kind": "source",
+            "description": "〔第 1 页〕 FIELDNOTE / 客户汇报模板 · 第 1 页 预算建议与成立条件 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 1 / 4 〔第 2 页〕 FIELDNOTE / 客户汇报模板 · 第 2 页 市场证据与口径 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 2 / 4 〔第 3 页〕 FIELDNOTE / 客户汇报模板 · 第 3 页 情景测算与盈亏平衡 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 3 / 4 〔第 4 页〕 FIELDNOTE / 客户汇报模板 · 第 4 页 立项前核实的问题 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 4 / 4",
+            "source": "__template__/四页客户汇报基础模板.pptx",
+            "children": []
+          },
+          {
+            "id": "input",
+            "label": "原始研究要求",
+            "kind": "source",
+            "description": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+            "source": "创建项目时填写的研究要求",
+            "children": [
+              "requirements"
+            ]
+          },
+          {
+            "id": "requirements",
+            "label": "需求解读与可交付结论",
+            "kind": "evidence",
+            "description": "委员会需要决定是否授权改款预算及何时改变建议。以维持现款为比较对象，用上市后三年累计增量测算财务门槛，并单独核验市场证据能否支持销量。将建议、市场、测算和核实事项做成四页汇报。",
+            "source": "项目研究要求、客户测算口径与四页模板",
+            "children": [
+              "market",
+              "assumptions",
+              "recommendation"
+            ]
+          },
+          {
+            "id": "market-card-0",
+            "label": "M01｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "235.3 万辆，覆盖 2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "source": "2023 年 12 月份全国乘用车市场分析",
+            "url": "https://cada.cn/Trends/info_91_9843.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market-card-1",
+            "label": "M02｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "226.1 万辆，覆盖 2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "source": "2025 年 12 月份全国乘用车市场分析",
+            "url": "https://www.cada.cn/Trends/info_91_10424.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market-card-2",
+            "label": "M03｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "78.9 万辆，覆盖 2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。",
+            "source": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "url": "https://www.cada.cn/Trends/info_91_10586.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market",
+            "label": "汇总市场证据及口径",
+            "kind": "evidence",
+            "description": "2023 年 12 月份全国乘用车市场分析：全国乘用车零售量 235.3 万辆（2023-12，整月）；2025 年 12 月份全国乘用车市场分析：全国乘用车零售量 226.1 万辆（2025-12，整月）；乘用车车市扫描（2026 年 10 月 12 日至 18 日）：全国乘用车零售量 78.9 万辆（2026-10-01 至 2026-10-18，部分月）",
+            "source": "public.json",
+            "children": [
+              "market_change",
+              "scope",
+              "slide2"
+            ]
+          },
+          {
+            "id": "market_change",
+            "label": "市场数值比较",
+            "kind": "calculation",
+            "description": "（226.1 ÷ 235.3 − 1）× 100% = -3.9%。前两项对象、单位和整月月份相同，用于市场背景判断。",
+            "source": "基于导入 JSON 中前两项数值计算",
+            "children": [
+              "slide2"
+            ]
+          },
+          {
+            "id": "assumptions",
+            "label": "客户测算输入",
+            "kind": "source",
+            "description": "从导入的客户测算文件提取一次性投入、单辆贡献和累计增量销量。",
+            "source": "public.json",
+            "children": [
+              "investment",
+              "contribution",
+              "sales"
+            ]
+          },
+          {
+            "id": "investment",
+            "label": "一次性投入 12,000 万元",
+            "kind": "客户输入",
+            "description": "上市前一次性改款投入 12,000 万元。",
+            "source": "输入 JSON，one_time_cost_yuan",
+            "children": [
+              "breakeven",
+              "net"
+            ]
+          },
+          {
+            "id": "contribution",
+            "label": "单辆增量贡献 4,000 元",
+            "kind": "客户输入",
+            "description": "每辆相对现款增量销量贡献 4,000 元。",
+            "source": "输入 JSON，contribution_per_unit_yuan",
+            "children": [
+              "breakeven",
+              "net"
+            ]
+          },
+          {
+            "id": "sales",
+            "label": "当前销量假设 36,000 辆",
+            "kind": "客户输入",
+            "description": "上市后三年相对维持现款的累计增量销量为 36,000 辆。",
+            "source": "输入 JSON，active_incremental_units",
+            "children": [
+              "net"
+            ]
+          },
+          {
+            "id": "breakeven",
+            "label": "盈亏平衡销量 30,000 辆",
+            "kind": "calculation",
+            "description": "向上取整（120,000,000 元 ÷ 4,000 元/辆）= 30,000 辆。",
+            "source": "ceil(一次性投入 ÷ 单辆贡献)",
+            "children": [
+              "recommendation",
+              "slide3"
+            ]
+          },
+          {
+            "id": "net",
+            "label": "三年净贡献 +2,400 万元",
+            "kind": "calculation",
+            "description": "36,000 辆 × 4,000 元/辆 − 12,000 万元 = +2,400 万元。",
+            "source": "累计增量销量 × 单辆贡献 − 一次性投入",
+            "children": [
+              "recommendation",
+              "slide3"
+            ]
+          },
+          {
+            "id": "scope",
+            "label": "市场证据能支持什么",
+            "kind": "evidence",
+            "description": "整月全国乘用车零售量用于描述市场背景。部分月按各自覆盖期单独列示。立项还需燃油 SUV 细分零售、目标车型销量基线、可归因的改款增量和经销商预测。",
+            "source": "市场卡统计对象与时期，及客户决策问题",
+            "children": [
+              "recommendation",
+              "slide2",
+              "verification"
+            ]
+          },
+          {
+            "id": "recommendation",
+            "label": "分条件推进｜立项建议",
+            "kind": "decision",
+            "description": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+            "source": "规则：净贡献为正且车型证据待核时分条件推进；净贡献为零或为负时暂缓立项。",
+            "children": [
+              "slide1",
+              "verification",
+              "outline"
+            ]
+          },
+          {
+            "id": "verification",
+            "label": "验证计划与预算复议",
+            "kind": "decision",
+            "description": "市场团队核对目标细分和竞品。产品与渠道团队分别验证现款基线、改款增量与订单。财务核对单辆贡献和投入后重算，再提交预算委员会。",
+            "source": "市场证据缺口与客户测算敏感性",
+            "children": [
+              "slide4"
+            ]
+          },
+          {
+            "id": "slide1",
+            "label": "PPT 第 1 页｜预算建议",
+            "kind": "report",
+            "description": "分条件推进，含成立条件。",
+            "source": "立项建议与客户假设",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide2",
+            "label": "PPT 第 2 页｜市场证据图表",
+            "kind": "report",
+            "description": "全国乘用车年度十二月对照及部分月 M03 口径说明，注明对象、时期、单位及出处。",
+            "source": "M01、M02、M03 及协会网页",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide3",
+            "label": "PPT 第 3 页｜情景测算",
+            "kind": "report",
+            "description": "销量、30,000 辆盈亏平衡销量及三年净贡献比较。",
+            "source": "客户模拟数据与公式",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide4",
+            "label": "PPT 第 4 页｜立项前核实",
+            "kind": "report",
+            "description": "列出待补细分证据和它会怎样改变立项建议。",
+            "source": "市场证据适用范围与决策规则",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "outline",
+            "label": "汇报提纲",
+            "kind": "report",
+            "description": "保留来源、计算公式、口径限制和销量变化条件。",
+            "source": "全部四页输出内容",
+            "children": []
+          }
+        ]
+      },
+      "FDE-02-DOWNSIDE": {
+        "data": {
+          "case_id": "FDE-02-DOWNSIDE",
+          "question": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+          "market_cards": [
+            {
+              "id": "M01",
+              "report": "2023 年 12 月份全国乘用车市场分析",
+              "metric": "全国乘用车零售量",
+              "period": "2023-12，整月",
+              "value": 235.3,
+              "unit": "万辆",
+              "source_url": "https://cada.cn/Trends/info_91_9843.html",
+              "locator": "1.12月全国乘用车市场回顾／零售"
+            },
+            {
+              "id": "M02",
+              "report": "2025 年 12 月份全国乘用车市场分析",
+              "metric": "全国乘用车零售量",
+              "period": "2025-12，整月",
+              "value": 226.1,
+              "unit": "万辆",
+              "source_url": "https://www.cada.cn/Trends/info_91_10424.html",
+              "locator": "1.12月全国乘用车市场回顾／零售"
+            },
+            {
+              "id": "M03",
+              "report": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+              "metric": "全国乘用车零售量",
+              "period": "2026-10-01 至 2026-10-18，部分月",
+              "value": 78.9,
+              "unit": "万辆",
+              "source_url": "https://www.cada.cn/Trends/info_91_10586.html",
+              "locator": "全国乘用车市场零售／10月1-18日"
+            }
+          ],
+          "assumptions": {
+            "evidence_id": "A01",
+            "kind": "客户模拟测算，非市场预测",
+            "launch_year": 2028,
+            "currency": "CNY",
+            "one_time_cost_yuan": 120000000,
+            "contribution_per_unit_yuan": 4000,
+            "sales_horizon": "上市后 3 年，较维持现款的累计增量辆数",
+            "expected_incremental_units": 36000,
+            "downside_incremental_units": 24000,
+            "active_incremental_units": 24000
+          },
+          "brief_outline": [
+            "预算建议与前提",
+            "市场证据与口径局限",
+            "改款测算与盈亏平衡",
+            "客户应补的证据与下一步"
+          ],
+          "input_source": "public_downside.json",
+          "project_title": "2028 年燃油 SUV 改款 · 新建示例",
+          "evidence_checks": [
+            {
+              "id": "M01",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+              "location": "协会原文摘录.md"
+            },
+            {
+              "id": "M02",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+              "location": "协会原文摘录.md"
+            },
+            {
+              "id": "M03",
+              "status": "本地匹配 · 待复核口径",
+              "excerpt": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+              "location": "协会原文摘录.md"
+            }
+          ]
+        },
+        "assessment": {
+          "scenario_values": {},
+          "model_code": "",
+          "positive_units": 30001,
+          "sales_units": 24000,
+          "one_time_cost_yuan": 120000000,
+          "contribution_per_unit_yuan": 4000,
+          "break_even_units": 30000,
+          "net_contribution_yuan": -24000000,
+          "passes_financial_threshold": false,
+          "recommendation": "暂缓立项",
+          "condition": "当前距盈亏平衡少 6,000 辆。复核销量、投入和单辆贡献，确认有正净贡献及车型证据后再报批。",
+          "model_scope": "只使用客户比赛模拟假设计算，未纳入折现、税项、融资和资金机会成本。"
+        },
+        "nodes": [
+          {
+            "id": "source-file-1",
+            "label": "原始文件｜brief.md",
+            "kind": "source",
+            "description": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报 ## 客户与业务背景 一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会，这笔钱值得现在投吗？什么情况出现时，我们应该改变决定？” 咨询团队手里有行业月报、客户测算和往期汇报模板。最费时的环节是把这些材料变成能经得起追问的建议。例如，一份报告写的是全国乘用车零售量，另一份写的是某款 SUV 的销量预测。两组数字放在同一页，读者很容易误以为它们描述的是同一件事。会上如果客户调低销量预期，顾问还要能当场解释哪些结论会随之改变。 ## 参赛任务 请用 AI 编程工具开发一个可运行的咨询汇报助手。顾问输入研究问题、指定资料范围和 PPT 模板后，产品应完成一次从取材到汇报的工作。 1. **搜集并核验资料。** 从公开网页或本地资料包中自动检索相关内容，为关键数字记录出处、统计对象、时期和单位。遇到口径冲突或缺少燃油 SUV 细分数据时，在使用该数字的位置说明它能支持什么判断、还缺什么证据。 2. **形成决策建议。** 结合行业证据和客户假设，给出推进、暂缓或分条件推进的建议。展示一项影响建议的关键测算，让顾问可以修改假设并重新生成结果。决策方向由团队自行判断。 3. **生成并导出汇报。** 按指定模板生成可编辑的 PPT 和配套汇报提纲。PPT 至少有一张能核对数值和单位的图表，提纲要帮助顾问回答“这个数从哪来”和“什么条件会改变建议”。 ## 用户、场景与业务目标 | 用户 | 使用场景 | 业务目标 | | --- | ",
+            "source": "brief.md",
+            "children": []
+          },
+          {
+            "id": "source-file-2",
+            "label": "原始文件｜public.json",
+            "kind": "source",
+            "description": "{ \"case_id\": \"FDE-02\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"万辆\", \"sou",
+            "source": "public.json",
+            "children": []
+          },
+          {
+            "id": "source-file-3",
+            "label": "原始文件｜public_downside.json",
+            "kind": "source",
+            "description": "{ \"case_id\": \"FDE-02-DOWNSIDE\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"",
+            "source": "public_downside.json",
+            "children": [
+              "assumptions",
+              "market-card-0",
+              "market-card-1",
+              "market-card-2"
+            ]
+          },
+          {
+            "id": "source-file-4",
+            "label": "原始文件｜协会原文摘录.md",
+            "kind": "source",
+            "description": "# 中国汽车流通协会原文摘录 供离线核对。以下只摘录本项目引用的零售数字，完整语境见原文。 ## M01 · 2023 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。 原文：https://cada.cn/Trends/info_91_9843.html ## M02 · 2025 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。 原文：https://www.cada.cn/Trends/info_91_10424.html ## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日） 统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。 > 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2% 原文：https://www.cada.cn/Trends/info_91_10586.html",
+            "source": "协会原文摘录.md",
+            "children": []
+          },
+          {
+            "id": "source-file-5",
+            "label": "原始文件｜__template__/四页客户汇报基础模板.pptx",
+            "kind": "source",
+            "description": "〔第 1 页〕 FIELDNOTE / 客户汇报模板 · 第 1 页 预算建议与成立条件 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 1 / 4 〔第 2 页〕 FIELDNOTE / 客户汇报模板 · 第 2 页 市场证据与口径 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 2 / 4 〔第 3 页〕 FIELDNOTE / 客户汇报模板 · 第 3 页 情景测算与盈亏平衡 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 3 / 4 〔第 4 页〕 FIELDNOTE / 客户汇报模板 · 第 4 页 立项前核实的问题 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 4 / 4",
+            "source": "__template__/四页客户汇报基础模板.pptx",
+            "children": []
+          },
+          {
+            "id": "input",
+            "label": "原始研究要求",
+            "kind": "source",
+            "description": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+            "source": "创建项目时填写的研究要求",
+            "children": [
+              "requirements"
+            ]
+          },
+          {
+            "id": "requirements",
+            "label": "需求解读与可交付结论",
+            "kind": "evidence",
+            "description": "委员会需要决定是否授权改款预算及何时改变建议。以维持现款为比较对象，用上市后三年累计增量测算财务门槛，并单独核验市场证据能否支持销量。将建议、市场、测算和核实事项做成四页汇报。",
+            "source": "项目研究要求、客户测算口径与四页模板",
+            "children": [
+              "market",
+              "assumptions",
+              "recommendation"
+            ]
+          },
+          {
+            "id": "market-card-0",
+            "label": "M01｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "235.3 万辆，覆盖 2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "source": "2023 年 12 月份全国乘用车市场分析",
+            "url": "https://cada.cn/Trends/info_91_9843.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market-card-1",
+            "label": "M02｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "226.1 万辆，覆盖 2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "source": "2025 年 12 月份全国乘用车市场分析",
+            "url": "https://www.cada.cn/Trends/info_91_10424.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market-card-2",
+            "label": "M03｜全国乘用车零售量",
+            "kind": "evidence",
+            "description": "78.9 万辆，覆盖 2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。",
+            "source": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "url": "https://www.cada.cn/Trends/info_91_10586.html",
+            "children": [
+              "market"
+            ]
+          },
+          {
+            "id": "market",
+            "label": "汇总市场证据及口径",
+            "kind": "evidence",
+            "description": "2023 年 12 月份全国乘用车市场分析：全国乘用车零售量 235.3 万辆（2023-12，整月）；2025 年 12 月份全国乘用车市场分析：全国乘用车零售量 226.1 万辆（2025-12，整月）；乘用车车市扫描（2026 年 10 月 12 日至 18 日）：全国乘用车零售量 78.9 万辆（2026-10-01 至 2026-10-18，部分月）",
+            "source": "public_downside.json",
+            "children": [
+              "market_change",
+              "scope",
+              "slide2"
+            ]
+          },
+          {
+            "id": "market_change",
+            "label": "市场数值比较",
+            "kind": "calculation",
+            "description": "（226.1 ÷ 235.3 − 1）× 100% = -3.9%。前两项对象、单位和整月月份相同，用于市场背景判断。",
+            "source": "基于导入 JSON 中前两项数值计算",
+            "children": [
+              "slide2"
+            ]
+          },
+          {
+            "id": "assumptions",
+            "label": "客户测算输入",
+            "kind": "source",
+            "description": "从导入的客户测算文件提取一次性投入、单辆贡献和累计增量销量。",
+            "source": "public_downside.json",
+            "children": [
+              "investment",
+              "contribution",
+              "sales"
+            ]
+          },
+          {
+            "id": "investment",
+            "label": "一次性投入 12,000 万元",
+            "kind": "客户输入",
+            "description": "上市前一次性改款投入 12,000 万元。",
+            "source": "输入 JSON，one_time_cost_yuan",
+            "children": [
+              "breakeven",
+              "net"
+            ]
+          },
+          {
+            "id": "contribution",
+            "label": "单辆增量贡献 4,000 元",
+            "kind": "客户输入",
+            "description": "每辆相对现款增量销量贡献 4,000 元。",
+            "source": "输入 JSON，contribution_per_unit_yuan",
+            "children": [
+              "breakeven",
+              "net"
+            ]
+          },
+          {
+            "id": "sales",
+            "label": "当前销量假设 24,000 辆",
+            "kind": "客户输入",
+            "description": "上市后三年相对维持现款的累计增量销量为 24,000 辆。",
+            "source": "输入 JSON，active_incremental_units",
+            "children": [
+              "net"
+            ]
+          },
+          {
+            "id": "breakeven",
+            "label": "盈亏平衡销量 30,000 辆",
+            "kind": "calculation",
+            "description": "向上取整（120,000,000 元 ÷ 4,000 元/辆）= 30,000 辆。",
+            "source": "ceil(一次性投入 ÷ 单辆贡献)",
+            "children": [
+              "recommendation",
+              "slide3"
+            ]
+          },
+          {
+            "id": "net",
+            "label": "三年净贡献 -2,400 万元",
+            "kind": "calculation",
+            "description": "24,000 辆 × 4,000 元/辆 − 12,000 万元 = -2,400 万元。",
+            "source": "累计增量销量 × 单辆贡献 − 一次性投入",
+            "children": [
+              "recommendation",
+              "slide3"
+            ]
+          },
+          {
+            "id": "scope",
+            "label": "市场证据能支持什么",
+            "kind": "evidence",
+            "description": "整月全国乘用车零售量用于描述市场背景。部分月按各自覆盖期单独列示。立项还需燃油 SUV 细分零售、目标车型销量基线、可归因的改款增量和经销商预测。",
+            "source": "市场卡统计对象与时期，及客户决策问题",
+            "children": [
+              "recommendation",
+              "slide2",
+              "verification"
+            ]
+          },
+          {
+            "id": "recommendation",
+            "label": "暂缓立项｜立项建议",
+            "kind": "decision",
+            "description": "当前距盈亏平衡少 6,000 辆。复核销量、投入和单辆贡献，确认有正净贡献及车型证据后再报批。",
+            "source": "规则：净贡献为正且车型证据待核时分条件推进；净贡献为零或为负时暂缓立项。",
+            "children": [
+              "slide1",
+              "verification",
+              "outline"
+            ]
+          },
+          {
+            "id": "verification",
+            "label": "验证计划与预算复议",
+            "kind": "decision",
+            "description": "市场团队核对目标细分和竞品。产品与渠道团队分别验证现款基线、改款增量与订单。财务核对单辆贡献和投入后重算，再提交预算委员会。",
+            "source": "市场证据缺口与客户测算敏感性",
+            "children": [
+              "slide4"
+            ]
+          },
+          {
+            "id": "slide1",
+            "label": "PPT 第 1 页｜预算建议",
+            "kind": "report",
+            "description": "暂缓立项，含成立条件。",
+            "source": "立项建议与客户假设",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide2",
+            "label": "PPT 第 2 页｜市场证据图表",
+            "kind": "report",
+            "description": "全国乘用车年度十二月对照及部分月 M03 口径说明，注明对象、时期、单位及出处。",
+            "source": "M01、M02、M03 及协会网页",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide3",
+            "label": "PPT 第 3 页｜情景测算",
+            "kind": "report",
+            "description": "销量、30,000 辆盈亏平衡销量及三年净贡献比较。",
+            "source": "客户模拟数据与公式",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "slide4",
+            "label": "PPT 第 4 页｜立项前核实",
+            "kind": "report",
+            "description": "列出待补细分证据和它会怎样改变立项建议。",
+            "source": "市场证据适用范围与决策规则",
+            "children": [
+              "outline"
+            ]
+          },
+          {
+            "id": "outline",
+            "label": "汇报提纲",
+            "kind": "report",
+            "description": "保留来源、计算公式、口径限制和销量变化条件。",
+            "source": "全部四页输出内容",
+            "children": []
+          }
+        ]
+      }
+    },
+    "source_files": [
+      {
+        "name": "brief.md",
+        "path": "brief.md",
+        "extension": ".md",
+        "size": 5227,
+        "text": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报\n\n## 客户与业务背景\n\n一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会，这笔钱值得现在投吗？什么情况出现时，我们应该改变决定？”\n\n咨询团队手里有行业月报、客户测算和往期汇报模板。最费时的环节是把这些材料变成能经得起追问的建议。例如，一份报告写的是全国乘用车零售量，另一份写的是某款 SUV 的销量预测。两组数字放在同一页，读者很容易误以为它们描述的是同一件事。会上如果客户调低销量预期，顾问还要能当场解释哪些结论会随之改变。\n\n## 参赛任务\n\n请用 AI 编程工具开发一个可运行的咨询汇报助手。顾问输入研究问题、指定资料范围和 PPT 模板后，产品应完成一次从取材到汇报的工作。\n\n1. **搜集并核验资料。** 从公开网页或本地资料包中自动检索相关内容，为关键数字记录出处、统计对象、时期和单位。遇到口径冲突或缺少燃油 SUV 细分数据时，在使用该数字的位置说明它能支持什么判断、还缺什么证据。\n2. **形成决策建议。** 结合行业证据和客户假设，给出推进、暂缓或分条件推进的建议。展示一项影响建议的关键测算，让顾问可以修改假设并重新生成结果。决策方向由团队自行判断。\n3. **生成并导出汇报。** 按指定模板生成可编辑的 PPT 和配套汇报提纲。PPT 至少有一张能核对数值和单位的图表，提纲要帮助顾问回答“这个数从哪来”和“什么条件会改变建议”。\n\n## 用户、场景与业务目标\n\n| 用户 | 使用场景 | 业务目标 |\n| --- | --- | --- |\n| 咨询顾问 | 接到改款委托，准备第一版客户汇报 | 一次生成可修改的汇报初稿，把时间留给判断证据是否充分 |\n| 项目经理 | 会前审稿，追问图表里一个关键数字 | 能定位原文或复算公式，发现时间范围、单位和统计对象的差异 |\n| 车企产品委员会 | 评审预算，并临时下调销量预期 | 看清方案在什么条件下值得推进，以及下一步要补哪项数据 |\n\n## 样例材料\n\n**材料 A · 客户委托单**\n\n> 请为产品委员会准备一份简短汇报，说明国内市场变化对 2028 年燃油 SUV 改款有什么影响。会上我们会讨论两个问题：改款至少要多卖多少辆才能收回投入？如果经销商对销量的估计偏高，还应不应该立项？\n\n**材料 B · 公开资料入口**\n\n以下三份月报可作为检索起点。引用时标明使用的是当月、年内累计还是全年数据。若用乘用车整体趋势解释细分市场，写明推断依据和局限。[2023 年 12 月市场分析](https://cada.cn/Trends/info_91_9843.html)｜[2025 年 12 月市场分析](https://cada.cn/Trends/info_91_10424.html)｜[2026 年 10 月市场分析](https://cada.cn/Trends/info_91_10597.html)\n\n**材料 C · 客户内部试算（比赛模拟数据）**\n\n| 项目 | 数值 | 口径 |\n| --- | ---: | --- |\n| 一次性改款投入 | 1.2 亿元 | 上市前支付 |\n| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |\n| 经营团队估计 | 3.6 万辆 | 上市后三年，相对维持现款多卖的累计辆数 |\n| 经销商下调后的估计 | 2.4 万辆 | 与经营团队相同的时期和口径 |\n\n本次简化试算只考虑上表项目。三年净贡献等于增量销量乘以单辆贡献，再扣除一次性投入。现场可将销量估计从 3.6 万辆改为 2.4 万辆，检查图表、建议和汇报提纲是否一致更新。\n\n**材料 D · 客户指定的汇报模板**\n\n本题以如下四页结构作为默认模板。参赛团队可据此制作一份基础 PPT 模板，随代码提供。\n\n| 页次 | 页面用途 | 客户希望看到的内容 |\n| --- | --- | --- |\n| 1 | 决策建议 | 用一句话给出建议，并写明建议成立的条件 |\n| 2 | 市场证据 | 用图表说明一项与决策有关的变化，页脚注明来源、单位与时期 |\n| 3 | 改款测算 | 展示不同销量假设下的结果，标出收回投入所需的销量 |\n| 4 | 行动建议 | 列出立项前应验证的问题，以及验证结果如何影响决策 |\n\n## 交付物\n\n最终提交三项材料。\n\n1. **代码压缩包**：包含项目源码、依赖与启动说明、演示用输入和模板，以及用本产品生成的一份可编辑 PPT（.pptx）和对应汇报提纲。使用外部模型服务时，写明配置方法。评委应能从样例委托开始运行，并修改一个假设重新生成汇报。\n2. **产品方案文档**：说明目标用户和决策难点、从接收委托到导出汇报的流程、AI 承担的工作和顾问需要复核的位置。选取一项关键结论，展示它如何从原始证据和计算结果进入汇报页，并说明当前方案的局限。\n3. **产品 Demo 体验地址**：提供评审期间可访问的链接，供评委在线体验核心功能。如需登录，请附测试账号或访问说明。\n"
+      },
+      {
+        "name": "public.json",
+        "path": "public.json",
+        "extension": ".json",
+        "size": 1868,
+        "text": "{\n  \"case_id\": \"FDE-02\",\n  \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\",\n  \"market_cards\": [\n    {\n      \"id\": \"M01\",\n      \"report\": \"2023 年 12 月份全国乘用车市场分析\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2023-12，整月\",\n      \"value\": 235.3,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\",\n      \"locator\": \"1.12月全国乘用车市场回顾／零售\"\n    },\n    {\n      \"id\": \"M02\",\n      \"report\": \"2025 年 12 月份全国乘用车市场分析\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2025-12，整月\",\n      \"value\": 226.1,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\",\n      \"locator\": \"1.12月全国乘用车市场回顾／零售\"\n    },\n    {\n      \"id\": \"M03\",\n      \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2026-10-01 至 2026-10-18，部分月\",\n      \"value\": 78.9,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://www.cada.cn/Trends/info_91_10586.html\",\n      \"locator\": \"全国乘用车市场零售／10月1-18日\"\n    }\n  ],\n  \"assumptions\": {\n    \"evidence_id\": \"A01\",\n    \"kind\": \"客户模拟测算，非市场预测\",\n    \"launch_year\": 2028,\n    \"currency\": \"CNY\",\n    \"one_time_cost_yuan\": 120000000,\n    \"contribution_per_unit_yuan\": 4000,\n    \"sales_horizon\": \"上市后 3 年，较维持现款的累计增量辆数\",\n    \"expected_incremental_units\": 36000,\n    \"downside_incremental_units\": 24000,\n    \"active_incremental_units\": 36000\n  },\n  \"brief_outline\": [\n    \"预算建议与前提\",\n    \"市场证据与口径局限\",\n    \"改款测算与盈亏平衡\",\n    \"客户应补的证据与下一步\"\n  ]\n}\n"
+      },
+      {
+        "name": "public_downside.json",
+        "path": "public_downside.json",
+        "extension": ".json",
+        "size": 1877,
+        "text": "{\n  \"case_id\": \"FDE-02-DOWNSIDE\",\n  \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\",\n  \"market_cards\": [\n    {\n      \"id\": \"M01\",\n      \"report\": \"2023 年 12 月份全国乘用车市场分析\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2023-12，整月\",\n      \"value\": 235.3,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\",\n      \"locator\": \"1.12月全国乘用车市场回顾／零售\"\n    },\n    {\n      \"id\": \"M02\",\n      \"report\": \"2025 年 12 月份全国乘用车市场分析\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2025-12，整月\",\n      \"value\": 226.1,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\",\n      \"locator\": \"1.12月全国乘用车市场回顾／零售\"\n    },\n    {\n      \"id\": \"M03\",\n      \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\",\n      \"metric\": \"全国乘用车零售量\",\n      \"period\": \"2026-10-01 至 2026-10-18，部分月\",\n      \"value\": 78.9,\n      \"unit\": \"万辆\",\n      \"source_url\": \"https://www.cada.cn/Trends/info_91_10586.html\",\n      \"locator\": \"全国乘用车市场零售／10月1-18日\"\n    }\n  ],\n  \"assumptions\": {\n    \"evidence_id\": \"A01\",\n    \"kind\": \"客户模拟测算，非市场预测\",\n    \"launch_year\": 2028,\n    \"currency\": \"CNY\",\n    \"one_time_cost_yuan\": 120000000,\n    \"contribution_per_unit_yuan\": 4000,\n    \"sales_horizon\": \"上市后 3 年，较维持现款的累计增量辆数\",\n    \"expected_incremental_units\": 36000,\n    \"downside_incremental_units\": 24000,\n    \"active_incremental_units\": 24000\n  },\n  \"brief_outline\": [\n    \"预算建议与前提\",\n    \"市场证据与口径局限\",\n    \"改款测算与盈亏平衡\",\n    \"客户应补的证据与下一步\"\n  ]\n}\n"
+      },
+      {
+        "name": "协会原文摘录.md",
+        "path": "协会原文摘录.md",
+        "extension": ".md",
+        "size": 1245,
+        "text": "# 中国汽车流通协会原文摘录\r\n\r\n供离线核对。以下只摘录本项目引用的零售数字，完整语境见原文。\r\n\r\n## M01 · 2023 年 12 月份全国乘用车市场分析\r\n\r\n统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。\r\n\r\n> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。\r\n\r\n原文：https://cada.cn/Trends/info_91_9843.html\r\n\r\n## M02 · 2025 年 12 月份全国乘用车市场分析\r\n\r\n统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。\r\n\r\n> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。\r\n\r\n原文：https://www.cada.cn/Trends/info_91_10424.html\r\n\r\n## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）\r\n\r\n统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。\r\n\r\n> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%\r\n\r\n原文：https://www.cada.cn/Trends/info_91_10586.html\r\n"
+      },
+      {
+        "name": "四页客户汇报基础模板.pptx",
+        "path": "__template__/四页客户汇报基础模板.pptx",
+        "extension": ".pptx",
+        "size": 35606,
+        "text": "〔第 1 页〕\nFIELDNOTE   /   客户汇报模板 · 第 1 页　预算建议与成立条件　按客户指定四页结构填写本页结论、证据、测算与行动事项　 　在此填写经过核验的分析与结果　1　可编辑内容占位符　2　可编辑内容占位符　3　可编辑内容占位符　基础四页模板 · 文字与图形均为可编辑元素　1 / 4\n〔第 2 页〕\nFIELDNOTE   /   客户汇报模板 · 第 2 页　市场证据与口径　按客户指定四页结构填写本页结论、证据、测算与行动事项　 　在此填写经过核验的分析与结果　1　可编辑内容占位符　2　可编辑内容占位符　3　可编辑内容占位符　基础四页模板 · 文字与图形均为可编辑元素　2 / 4\n〔第 3 页〕\nFIELDNOTE   /   客户汇报模板 · 第 3 页　情景测算与盈亏平衡　按客户指定四页结构填写本页结论、证据、测算与行动事项　 　在此填写经过核验的分析与结果　1　可编辑内容占位符　2　可编辑内容占位符　3　可编辑内容占位符　基础四页模板 · 文字与图形均为可编辑元素　3 / 4\n〔第 4 页〕\nFIELDNOTE   /   客户汇报模板 · 第 4 页　立项前核实的问题　按客户指定四页结构填写本页结论、证据、测算与行动事项　 　在此填写经过核验的分析与结果　1　可编辑内容占位符　2　可编辑内容占位符　3　可编辑内容占位符　基础四页模板 · 文字与图形均为可编辑元素　4 / 4"
+      }
+    ],
+    "generated_files": [
+      {
+        "name": "决策汇报.pptx",
+        "path": "baseline/决策汇报.pptx",
+        "extension": ".pptx",
+        "size": 38511,
+        "text": "〔第 1 页〕\nFIELDNOTE   /   预算建议　分条件推进：先验证需求，再批准 1.2 亿元改款预算　关键财务条件是上市后三年累计增量销量是否达到 30,000 辆；当前市场资料尚未验证车型级销量。　 　决策建议　分条件推进　当前输入　36,000 辆　净贡献 +2,400 万元　成立条件　当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。　盈亏平衡　30,000 辆　销量 36,000 辆　净贡献 +2,400 万元　销量 24,000 辆　净贡献 −2,400 万元　项目模拟结论受客户销量假设驱动，达到盈亏平衡不等于销量假设已经获得市场验证。　来源：客户测算文件 public.json；净贡献 = 三年累计增量销量 × 4,000 元/辆 − 120,000,000 元。　1 / 4\n〔第 2 页〕\nFIELDNOTE   /   市场证据　同月整月零售量变化 -3.9%，仍需验证燃油 SUV 需求　全国乘用车零售量，统计值单位：万辆。图中依据资料卡标注各自时期。　 　 　 　235.3 万辆　M01 · 2023-12，整月　 　226.1 万辆　M02 · 2025-12，整月　前两项资料数值变化　-3.9%　M02 相较 M01　全国乘用车零售量变化　口径提示　2026-10-01 至 2026-10-18，部分月。若非整月，不与整月柱高直接比较。　M03　78.9 万辆　适用范围：全国乘用车市场背景。还需燃油 SUV 细分销量、目标车型基线、竞品改款效果和经销商预测依据。　来源：中国汽车流通协会。M01–M03 的报告名称和原文链接见汇报提纲。　2 / 4\n〔第 3 页〕\nFIELDNOTE   /   销量试算　30,000 辆收回投入；不同销量输入对应不同净贡献　上市后三年累计增量销量，均相对维持现款。每个销量输入均可单独生成一份结果。　 　销量设定　累计增量销量　三年净贡献　与盈亏平衡销量的差额　盈亏平衡　30,000 辆　0 万元　最低可收回投入的整数销量　当前试算　36,000 辆　+2,400 万元　+6,000 辆　客户试算　24,000 辆　−2,400 万元　-6,000 辆　销量每变动 1,000 辆，三年净贡献变动 400 万元。　盈亏平衡销量 = 向上取整（120,000,000 元 ÷ 4,000 元/辆）= 30,000 辆　三年净贡献 = 累计增量销量 × 4,000 元/辆 − 120,000,000 元　来源：public.json。净贡献为简化财务试算，不等同市场收入或公司总利润。　3 / 4\n〔第 4 页〕\nFIELDNOTE   /   立项前核实　车型级增量销量尚无市场证据，须验证后才能放行预算　每项核实结果可更新对应输入，并沿依赖关系重新生成建议、图表和汇报。　 　待核实问题　需要收集的证据　对决定的影响　燃油 SUV 细分需求　同口径分年、分能源、分级别零售销量　检验全国市场趋势是否适用于目标细分市场　车型真实增量　现款销量基线、同一车型改款前后对照与竞品案例　修订 36,000 / 24,000 辆的试算输入　单辆贡献和投入　财务口径、变动成本、一次性投入与敏感性　重算 4,000 元贡献及 30,000 辆盈亏点　经销商预测依据　区域销量、订单、库存、折扣及预测模型　决定当前销量假设是否具备可验证的支撑　复议预算前，先验证车型增量，再按最新财务口径重算。当前 30,000 辆为最低回收投入的整数销量。　缺少燃油 SUV 细分销量、车型级基准和可验证增量证据。确认结果后再决定是否立项。　4 / 4",
+        "generated": true
+      },
+      {
+        "name": "汇报提纲.md",
+        "path": "baseline/汇报提纲.md",
+        "extension": ".md",
+        "size": 2721,
+        "text": "# 2028 年燃油 SUV 改款预算决策汇报提纲\n\n当前销量输入：36,000 辆\n\n## 一、预算建议与成立条件\n\n**建议：分条件推进。** 当前三年累计增量销量为 36,000 辆，简化净贡献为 +2,400 万元。当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。\n\n## 二、市场证据与口径\n\n- M01：中国汽车流通协会《2023 年 12 月份全国乘用车市场分析》，全国乘用车零售量 235.3 万辆，2023-12，整月。[报告原文](https://cada.cn/Trends/info_91_9843.html)\n- M02：中国汽车流通协会《2025 年 12 月份全国乘用车市场分析》，全国乘用车零售量 226.1 万辆，2025-12，整月。[报告原文](https://www.cada.cn/Trends/info_91_10424.html)\n- M03：中国汽车流通协会《乘用车车市扫描（2026 年 10 月 12 日至 18 日）》，全国乘用车零售量 78.9 万辆，2026-10-01 至 2026-10-18，部分月。[扫描原文](https://www.cada.cn/Trends/info_91_10586.html)\n\nM01 与 M02 同为 12 月整月，可以描述整体乘用车同月零售变化。M03 是 10 月前 18 天，不与整月直接作时间序列比较。全国乘用车数据不能代替燃油 SUV 细分市场或具体车型销售证据。\n\n## 三、不同销量输入的测算与盈亏平衡\n\n**盈亏平衡销量 = 向上取整（一次性投入 ÷ 单辆增量贡献）= 向上取整（120,000,000 元 ÷ 4,000 元/辆）= 30,000 辆。**\n\n**三年净贡献 = 三年累计增量销量 × 单辆增量贡献 − 一次性投入。**\n\n当前销量每变动 1,000 辆，三年净贡献变动 400 万元。把修订后的销量和重新核验的财务口径带回委员会，再决定放行预算。\n\n| 销量设定 | 三年累计增量销量 | 三年净贡献 |\n| --- | ---: | ---: |\n| 下行 | 24,000 辆 | −2,400 万元 |\n| 基准 / 当前 | 36,000 辆 | +2,400 万元 |\n\n客户测算输入为一次性投入 120,000,000 元，单辆增量贡献 4,000 元。销量表示上市后三年相对于维持现款的累计增量销量。仅按客户提供的简化公式试算，不包括折现、税项、融资和资金机会成本。数字是客户输入，不是市场预测。\n\n## 四、立项前核实事项\n\n- 市场团队核对燃油 SUV 细分零售量和竞品改款案例，判断目标细分的需求。\n- 产品及渠道团队核对现款销量基线、订单和改款增量归因。若核验后的销量低于 30,001 辆，暂缓立项。\n- 财务团队复核单辆贡献、变动成本和一次性投入。重算并确认有正净贡献后，结合已核验的市场证据报委员会复议。\n",
+        "generated": true
+      }
+    ],
+    "template_path": "__template__/四页客户汇报基础模板.pptx",
+    "id": "project-b30f43fc",
+    "title": "2028 年燃油 SUV 改款 · 新建示例",
+    "question": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+    "description": "赛题 02 的燃油 SUV 改款立项评估。使用比赛模拟的客户试算，结合中国汽车流通协会的市场资料。",
+    "created_at": "2026-12-23 23:25",
+    "updated_at": "2026-12-23 23:27",
+    "status": "汇报已生成，待顾问复核",
+    "comments": [],
+    "versions": [
+      {
+        "id": "project-b30f43fc-1",
+        "case_id": "FDE-02",
+        "label": "汇报初稿 · 销量 36,000 辆",
+        "description": "净贡献 +2,400 万元 · 2026-12-23 23:25",
+        "stale": false
+      }
+    ],
+    "strategies": [
+      {
+        "id": "base",
+        "name": "基准资料管理",
+        "description": "按来源、统计对象、时期和单位分类，保留原始位置，标注部分时期和疑似重复。",
+        "built_in": true
+      }
+    ],
+    "active_strategy": "base",
+    "text_overrides": [],
+    "source_links": [
+      "https://cada.cn/Trends/info_91_10597.html",
+      "https://www.cada.cn/Trends/info_91_10586.html"
+    ],
+    "consultant_process": [],
+    "consultant_results": [],
+    "analysis_runs": {
+      "FDE-02": {
+        "schema_version": 3,
+        "financial": true,
+        "source_revision": "6d2bc8de1d0c908345496d7aa8f4a2aa6e879ff3ef6b6bae04d46bc6bae9965c",
+        "revision": "4ab25b7818c34377a476cd036bac3057",
+        "facts": [
+          {
+            "id": "investment",
+            "name": "一次性投入",
+            "value": "120000000",
+            "unit": "元",
+            "source": "public.json",
+            "locator": "assumptions.one_time_cost_yuan",
+            "quote": "\"one_time_cost_yuan\": 120000000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "contribution",
+            "name": "单辆增量贡献",
+            "value": "4000",
+            "unit": "元/辆",
+            "source": "public.json",
+            "locator": "assumptions.contribution_per_unit_yuan",
+            "quote": "\"contribution_per_unit_yuan\": 4000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "sales",
+            "name": "当前三年累计增量销量",
+            "value": "36000",
+            "unit": "辆",
+            "source": "public.json",
+            "locator": "assumptions.active_incremental_units",
+            "quote": "\"active_incremental_units\": 36000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "expected",
+            "name": "基准三年累计增量销量",
+            "value": "36000",
+            "unit": "辆",
+            "source": "public.json",
+            "locator": "assumptions.expected_incremental_units",
+            "quote": "\"expected_incremental_units\": 36000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "downside",
+            "name": "下行三年累计增量销量",
+            "value": "24000",
+            "unit": "辆",
+            "source": "public.json",
+            "locator": "assumptions.downside_incremental_units",
+            "quote": "\"downside_incremental_units\": 24000",
+            "scope": "上市后 3 年，较维持现款的累计增量辆数",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "market_0",
+            "name": "M01 全国乘用车零售量",
+            "value": "235.3",
+            "unit": "万辆",
+            "source": "public.json",
+            "locator": "market_cards[0].value",
+            "quote": "1.12月全国乘用车市场回顾／零售",
+            "scope": "2023-12，整月；2023 年 12 月份全国乘用车市场分析",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "market_1",
+            "name": "M02 全国乘用车零售量",
+            "value": "226.1",
+            "unit": "万辆",
+            "source": "public.json",
+            "locator": "market_cards[1].value",
+            "quote": "1.12月全国乘用车市场回顾／零售",
+            "scope": "2025-12，整月；2025 年 12 月份全国乘用车市场分析",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "id": "market_2",
+            "name": "M03 全国乘用车零售量",
+            "value": "78.9",
+            "unit": "万辆",
+            "source": "public.json",
+            "locator": "market_cards[2].value",
+            "quote": "全国乘用车市场零售／10月1-18日",
+            "scope": "2026-10-01 至 2026-10-18，部分月；乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "confirmed": true,
+            "note": "",
+            "conflict": false
+          },
+          {
+            "name": "赛题",
+            "unit": "",
+            "value": "02",
+            "source": "brief.md",
+            "line": 1,
+            "quote": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报",
+            "use": true,
+            "why": "",
+            "id": "reference_x1",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L1；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "计划于",
+            "unit": "年",
+            "value": "2028",
+            "source": "brief.md",
+            "line": 5,
+            "quote": "一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会",
+            "use": true,
+            "why": "",
+            "id": "reference_x2",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L5；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "| 每辆增量销量带来的贡献 |",
+            "unit": "元",
+            "value": "4000",
+            "source": "brief.md",
+            "line": 40,
+            "quote": "| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |",
+            "use": true,
+            "why": "",
+            "id": "reference_x20",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "brief.md L40；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值33",
+            "unit": "月",
+            "value": "12",
+            "source": "协会原文摘录.md",
+            "line": 5,
+            "quote": "## M01 · 2023 年 12 月份全国乘用车市场分析",
+            "use": true,
+            "why": "",
+            "id": "reference_x33",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L5；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2023",
+            "source": "协会原文摘录.md",
+            "line": 7,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x34",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L7；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "原文位置",
+            "unit": "月",
+            "value": "1.12",
+            "source": "协会原文摘录.md",
+            "line": 7,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x36",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L7；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值37",
+            "unit": "年",
+            "value": "2023",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.",
+            "use": true,
+            "why": "",
+            "id": "reference_x37",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "乘用车市场零售达到",
+            "unit": "辆",
+            "value": "2353000.0",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x39",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同比增长",
+            "unit": "%",
+            "value": "8.5",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x40",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "环比增长",
+            "unit": "%",
+            "value": "13.1",
+            "source": "协会原文摘录.md",
+            "line": 9,
+            "quote": "23年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x41",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L9；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2025",
+            "source": "协会原文摘录.md",
+            "line": 15,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+            "use": true,
+            "why": "",
+            "id": "reference_x46",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L15；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "全国乘用车市场零售",
+            "unit": "辆",
+            "value": "2261000.0",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x50",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同比下降",
+            "unit": "%",
+            "value": "14.0",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x51",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "环比增长",
+            "unit": "%",
+            "value": "1.6",
+            "source": "协会原文摘录.md",
+            "line": 17,
+            "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+            "use": true,
+            "why": "",
+            "id": "reference_x52",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L17；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "M03 · 乘用车车市扫描（",
+            "unit": "年",
+            "value": "2026",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x55",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值56",
+            "unit": "月",
+            "value": "10",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x56",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "数值57",
+            "unit": "日",
+            "value": "12",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x57",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "至",
+            "unit": "日",
+            "value": "18",
+            "source": "协会原文摘录.md",
+            "line": 21,
+            "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+            "use": true,
+            "why": "",
+            "id": "reference_x58",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L21；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "覆盖时期",
+            "unit": "",
+            "value": "2026",
+            "source": "协会原文摘录.md",
+            "line": 23,
+            "quote": "统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场",
+            "use": true,
+            "why": "",
+            "id": "reference_x59",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L23；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "全国乘用车市场零售",
+            "unit": "辆",
+            "value": "789000.0",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x71",
+            "conflict": true,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "同期下降",
+            "unit": "%",
+            "value": "26",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x73",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          },
+          {
+            "name": "较上月同期增长",
+            "unit": "%",
+            "value": "2",
+            "source": "协会原文摘录.md",
+            "line": 25,
+            "quote": "乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+            "use": true,
+            "why": "",
+            "id": "reference_x74",
+            "conflict": false,
+            "confirmed": true,
+            "scope": "协会原文摘录.md L25；原文适用范围待核对",
+            "note": "",
+            "supplementary": true
+          }
+        ],
+        "code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+        "qualitative": false,
+        "scope_note": "客户给定模拟假设。销量是上市后三年相对维持现款的累计增量。全国乘用车只作背景，M03为10月前18天，不能与整月并列比较。车型需求仍需验证。",
+        "status": "confirmed",
+        "history": [
+          {
+            "at": "2026-12-23 23:25:00",
+            "text": "材料与测算输入已整理，等待顾问核对。"
+          },
+          {
+            "at": "2026-12-23 23:25:00",
+            "text": "顾问确认了数据、适用范围与计算代码。"
+          }
+        ],
+        "check": {},
+        "outputs": [
+          {
+            "name": "net",
+            "unit": "元",
+            "expr": "sales * contribution - investment",
+            "refs": [
+              "sales",
+              "contribution",
+              "investment"
+            ],
+            "value": "24000000",
+            "display": "24,000,000元",
+            "label": "三年净贡献"
+          },
+          {
+            "name": "breakeven",
+            "unit": "辆",
+            "expr": "ceil(investment / contribution)",
+            "refs": [
+              "investment",
+              "contribution"
+            ],
+            "value": "30000",
+            "display": "30,000辆",
+            "label": "盈亏平衡销量"
+          },
+          {
+            "name": "baseline_net",
+            "unit": "元",
+            "expr": "expected * contribution - investment",
+            "refs": [
+              "expected",
+              "contribution",
+              "investment"
+            ],
+            "value": "24000000",
+            "display": "24,000,000元",
+            "label": "基准净贡献"
+          },
+          {
+            "name": "downside_net",
+            "unit": "元",
+            "expr": "downside * contribution - investment",
+            "refs": [
+              "downside",
+              "contribution",
+              "investment"
+            ],
+            "value": "-24000000",
+            "display": "-24,000,000元",
+            "label": "下行净贡献"
+          }
+        ],
+        "sections": [
+          {
+            "title": "预算建议",
+            "body": "分条件推进"
+          },
+          {
+            "title": "成立条件",
+            "body": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。"
+          },
+          {
+            "title": "证据范围",
+            "body": "M01至M02全国乘用车零售量呈下降趋势，M03部分月数据与整月数据不可直接对比，但M03显示同比降幅26%。"
+          },
+          {
+            "title": "立项前核实",
+            "body": "核验M01至M02全国乘用车零售量下降趋势是否持续，确认M03部分月数据与整月数据的对比逻辑。核验全国乘用车零售量与燃油SUV需求的关联性，确保销量预测符合市场趋势。核验三年累计增量销量与盈亏平衡线的匹配性，确保预算投入的合理性。"
+          }
+        ],
+        "plan": "",
+        "confirmed_at": "2026-12-23 23:25:00"
+      }
+    }
+  },
+  "data": {
+    "case_id": "FDE-02",
+    "question": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+    "market_cards": [
+      {
+        "id": "M01",
+        "report": "2023 年 12 月份全国乘用车市场分析",
+        "metric": "全国乘用车零售量",
+        "period": "2023-12，整月",
+        "value": 235.3,
+        "unit": "万辆",
+        "source_url": "https://cada.cn/Trends/info_91_9843.html",
+        "locator": "1.12月全国乘用车市场回顾／零售"
+      },
+      {
+        "id": "M02",
+        "report": "2025 年 12 月份全国乘用车市场分析",
+        "metric": "全国乘用车零售量",
+        "period": "2025-12，整月",
+        "value": 226.1,
+        "unit": "万辆",
+        "source_url": "https://www.cada.cn/Trends/info_91_10424.html",
+        "locator": "1.12月全国乘用车市场回顾／零售"
+      },
+      {
+        "id": "M03",
+        "report": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "metric": "全国乘用车零售量",
+        "period": "2026-10-01 至 2026-10-18，部分月",
+        "value": 78.9,
+        "unit": "万辆",
+        "source_url": "https://www.cada.cn/Trends/info_91_10586.html",
+        "locator": "全国乘用车市场零售／10月1-18日"
+      }
+    ],
+    "assumptions": {
+      "evidence_id": "A01",
+      "kind": "客户模拟测算，非市场预测",
+      "launch_year": 2028,
+      "currency": "CNY",
+      "one_time_cost_yuan": 120000000,
+      "contribution_per_unit_yuan": 4000,
+      "sales_horizon": "上市后 3 年，较维持现款的累计增量辆数",
+      "expected_incremental_units": 36000,
+      "downside_incremental_units": 24000,
+      "active_incremental_units": 36000
+    },
+    "brief_outline": [
+      "预算建议与前提",
+      "市场证据与口径局限",
+      "改款测算与盈亏平衡",
+      "客户应补的证据与下一步"
+    ],
+    "input_source": "public.json",
+    "project_title": "2028 年燃油 SUV 改款 · 新建示例",
+    "evidence_checks": [
+      {
+        "id": "M01",
+        "status": "本地匹配 · 待复核口径",
+        "excerpt": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+        "location": "协会原文摘录.md"
+      },
+      {
+        "id": "M02",
+        "status": "本地匹配 · 待复核口径",
+        "excerpt": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+        "location": "协会原文摘录.md"
+      },
+      {
+        "id": "M03",
+        "status": "本地匹配 · 待复核口径",
+        "excerpt": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+        "location": "协会原文摘录.md"
+      }
+    ],
+    "model": {
+      "code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+      "inputs": [
+        {
+          "id": "expected",
+          "name": "基准三年累计增量销量",
+          "value": "36000",
+          "unit": "辆",
+          "source": "public.json",
+          "locator": "assumptions.expected_incremental_units",
+          "quote": "\"expected_incremental_units\": 36000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "id": "downside",
+          "name": "下行三年累计增量销量",
+          "value": "24000",
+          "unit": "辆",
+          "source": "public.json",
+          "locator": "assumptions.downside_incremental_units",
+          "quote": "\"downside_incremental_units\": 24000",
+          "scope": "上市后 3 年，较维持现款的累计增量辆数",
+          "use": true,
+          "confirmed": true,
+          "note": "",
+          "conflict": false
+        },
+        {
+          "name": "赛题",
+          "unit": "",
+          "value": "02",
+          "source": "brief.md",
+          "line": 1,
+          "quote": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报",
+          "use": true,
+          "why": "",
+          "id": "reference_x1",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L1；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "计划于",
+          "unit": "年",
+          "value": "2028",
+          "source": "brief.md",
+          "line": 5,
+          "quote": "一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会",
+          "use": true,
+          "why": "",
+          "id": "reference_x2",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L5；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "| 每辆增量销量带来的贡献 |",
+          "unit": "元",
+          "value": "4000",
+          "source": "brief.md",
+          "line": 40,
+          "quote": "| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |",
+          "use": true,
+          "why": "",
+          "id": "reference_x20",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "brief.md L40；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值33",
+          "unit": "月",
+          "value": "12",
+          "source": "协会原文摘录.md",
+          "line": 5,
+          "quote": "## M01 · 2023 年 12 月份全国乘用车市场分析",
+          "use": true,
+          "why": "",
+          "id": "reference_x33",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L5；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2023",
+          "source": "协会原文摘录.md",
+          "line": 7,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x34",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L7；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "原文位置",
+          "unit": "月",
+          "value": "1.12",
+          "source": "协会原文摘录.md",
+          "line": 7,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x36",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L7；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值37",
+          "unit": "年",
+          "value": "2023",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.",
+          "use": true,
+          "why": "",
+          "id": "reference_x37",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "乘用车市场零售达到",
+          "unit": "辆",
+          "value": "2353000.0",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x39",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同比增长",
+          "unit": "%",
+          "value": "8.5",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x40",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "环比增长",
+          "unit": "%",
+          "value": "13.1",
+          "source": "协会原文摘录.md",
+          "line": 9,
+          "quote": "23年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x41",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L9；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2025",
+          "source": "协会原文摘录.md",
+          "line": 15,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+          "use": true,
+          "why": "",
+          "id": "reference_x46",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L15；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "全国乘用车市场零售",
+          "unit": "辆",
+          "value": "2261000.0",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x50",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同比下降",
+          "unit": "%",
+          "value": "14.0",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x51",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "环比增长",
+          "unit": "%",
+          "value": "1.6",
+          "source": "协会原文摘录.md",
+          "line": 17,
+          "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+          "use": true,
+          "why": "",
+          "id": "reference_x52",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L17；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "M03 · 乘用车车市扫描（",
+          "unit": "年",
+          "value": "2026",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x55",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值56",
+          "unit": "月",
+          "value": "10",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x56",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "数值57",
+          "unit": "日",
+          "value": "12",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x57",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "至",
+          "unit": "日",
+          "value": "18",
+          "source": "协会原文摘录.md",
+          "line": 21,
+          "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+          "use": true,
+          "why": "",
+          "id": "reference_x58",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L21；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "覆盖时期",
+          "unit": "",
+          "value": "2026",
+          "source": "协会原文摘录.md",
+          "line": 23,
+          "quote": "统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场",
+          "use": true,
+          "why": "",
+          "id": "reference_x59",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L23；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "全国乘用车市场零售",
+          "unit": "辆",
+          "value": "789000.0",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x71",
+          "conflict": true,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "同期下降",
+          "unit": "%",
+          "value": "26",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x73",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        },
+        {
+          "name": "较上月同期增长",
+          "unit": "%",
+          "value": "2",
+          "source": "协会原文摘录.md",
+          "line": 25,
+          "quote": "乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+          "use": true,
+          "why": "",
+          "id": "reference_x74",
+          "conflict": false,
+          "confirmed": true,
+          "scope": "协会原文摘录.md L25；原文适用范围待核对",
+          "note": "",
+          "supplementary": true
+        }
+      ]
+    },
+    "decision_wording": {
+      "recommendation": "分条件推进",
+      "condition": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。"
+    },
+    "analysis_code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+    "report_sections": [
+      {
+        "title": "预算建议",
+        "body": "分条件推进"
+      },
+      {
+        "title": "成立条件",
+        "body": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。"
+      },
+      {
+        "title": "证据范围",
+        "body": "M01至M02全国乘用车零售量呈下降趋势，M03部分月数据与整月数据不可直接对比，但M03显示同比降幅26%。"
+      },
+      {
+        "title": "立项前核实",
+        "body": "核验M01至M02全国乘用车零售量下降趋势是否持续，确认M03部分月数据与整月数据的对比逻辑。核验全国乘用车零售量与燃油SUV需求的关联性，确保销量预测符合市场趋势。核验三年累计增量销量与盈亏平衡线的匹配性，确保预算投入的合理性。"
+      }
+    ],
+    "review_record": {
+      "ok": true,
+      "note": "销售数据与基准数据相同，盈亏平衡销量计算正确。M03数据部分月不可与整月对比，但未影响计算。",
+      "model": "Qwen3-8B",
+      "at": "2026-12-23 23:27:49"
+    },
+    "analysis_outputs": [
+      {
+        "name": "net",
+        "unit": "元",
+        "expr": "sales * contribution - investment",
+        "refs": [
+          "sales",
+          "contribution",
+          "investment"
+        ],
+        "value": "24000000",
+        "display": "24,000,000元",
+        "label": "三年净贡献"
+      },
+      {
+        "name": "breakeven",
+        "unit": "辆",
+        "expr": "ceil(investment / contribution)",
+        "refs": [
+          "investment",
+          "contribution"
+        ],
+        "value": "30000",
+        "display": "30,000辆",
+        "label": "盈亏平衡销量"
+      },
+      {
+        "name": "baseline_net",
+        "unit": "元",
+        "expr": "expected * contribution - investment",
+        "refs": [
+          "expected",
+          "contribution",
+          "investment"
+        ],
+        "value": "24000000",
+        "display": "24,000,000元",
+        "label": "基准净贡献"
+      },
+      {
+        "name": "downside_net",
+        "unit": "元",
+        "expr": "downside * contribution - investment",
+        "refs": [
+          "downside",
+          "contribution",
+          "investment"
+        ],
+        "value": "-24000000",
+        "display": "-24,000,000元",
+        "label": "下行净贡献"
+      }
+    ],
+    "analysis_facts": [
+      {
+        "id": "investment",
+        "name": "一次性投入",
+        "value": "120000000",
+        "unit": "元",
+        "source": "public.json",
+        "locator": "assumptions.one_time_cost_yuan",
+        "quote": "\"one_time_cost_yuan\": 120000000",
+        "scope": "上市后 3 年，较维持现款的累计增量辆数",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "contribution",
+        "name": "单辆增量贡献",
+        "value": "4000",
+        "unit": "元/辆",
+        "source": "public.json",
+        "locator": "assumptions.contribution_per_unit_yuan",
+        "quote": "\"contribution_per_unit_yuan\": 4000",
+        "scope": "上市后 3 年，较维持现款的累计增量辆数",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "sales",
+        "name": "当前三年累计增量销量",
+        "value": "36000",
+        "unit": "辆",
+        "source": "public.json",
+        "locator": "assumptions.active_incremental_units",
+        "quote": "\"active_incremental_units\": 36000",
+        "scope": "上市后 3 年，较维持现款的累计增量辆数",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "expected",
+        "name": "基准三年累计增量销量",
+        "value": "36000",
+        "unit": "辆",
+        "source": "public.json",
+        "locator": "assumptions.expected_incremental_units",
+        "quote": "\"expected_incremental_units\": 36000",
+        "scope": "上市后 3 年，较维持现款的累计增量辆数",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "downside",
+        "name": "下行三年累计增量销量",
+        "value": "24000",
+        "unit": "辆",
+        "source": "public.json",
+        "locator": "assumptions.downside_incremental_units",
+        "quote": "\"downside_incremental_units\": 24000",
+        "scope": "上市后 3 年，较维持现款的累计增量辆数",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "market_0",
+        "name": "M01 全国乘用车零售量",
+        "value": "235.3",
+        "unit": "万辆",
+        "source": "public.json",
+        "locator": "market_cards[0].value",
+        "quote": "1.12月全国乘用车市场回顾／零售",
+        "scope": "2023-12，整月；2023 年 12 月份全国乘用车市场分析",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "market_1",
+        "name": "M02 全国乘用车零售量",
+        "value": "226.1",
+        "unit": "万辆",
+        "source": "public.json",
+        "locator": "market_cards[1].value",
+        "quote": "1.12月全国乘用车市场回顾／零售",
+        "scope": "2025-12，整月；2025 年 12 月份全国乘用车市场分析",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "id": "market_2",
+        "name": "M03 全国乘用车零售量",
+        "value": "78.9",
+        "unit": "万辆",
+        "source": "public.json",
+        "locator": "market_cards[2].value",
+        "quote": "全国乘用车市场零售／10月1-18日",
+        "scope": "2026-10-01 至 2026-10-18，部分月；乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "use": true,
+        "confirmed": true,
+        "note": "",
+        "conflict": false
+      },
+      {
+        "name": "赛题",
+        "unit": "",
+        "value": "02",
+        "source": "brief.md",
+        "line": 1,
+        "quote": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报",
+        "use": true,
+        "why": "",
+        "id": "reference_x1",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "brief.md L1；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "计划于",
+        "unit": "年",
+        "value": "2028",
+        "source": "brief.md",
+        "line": 5,
+        "quote": "一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会",
+        "use": true,
+        "why": "",
+        "id": "reference_x2",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "brief.md L5；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "| 每辆增量销量带来的贡献 |",
+        "unit": "元",
+        "value": "4000",
+        "source": "brief.md",
+        "line": 40,
+        "quote": "| 每辆增量销量带来的贡献 | 4,000 元/辆 | 已扣除单辆新增成本 |",
+        "use": true,
+        "why": "",
+        "id": "reference_x20",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "brief.md L40；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "数值33",
+        "unit": "月",
+        "value": "12",
+        "source": "协会原文摘录.md",
+        "line": 5,
+        "quote": "## M01 · 2023 年 12 月份全国乘用车市场分析",
+        "use": true,
+        "why": "",
+        "id": "reference_x33",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L5；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "覆盖时期",
+        "unit": "",
+        "value": "2023",
+        "source": "协会原文摘录.md",
+        "line": 7,
+        "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+        "use": true,
+        "why": "",
+        "id": "reference_x34",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L7；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "原文位置",
+        "unit": "月",
+        "value": "1.12",
+        "source": "协会原文摘录.md",
+        "line": 7,
+        "quote": "统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+        "use": true,
+        "why": "",
+        "id": "reference_x36",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L7；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "数值37",
+        "unit": "年",
+        "value": "2023",
+        "source": "协会原文摘录.md",
+        "line": 9,
+        "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.",
+        "use": true,
+        "why": "",
+        "id": "reference_x37",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L9；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "乘用车市场零售达到",
+        "unit": "辆",
+        "value": "2353000.0",
+        "source": "协会原文摘录.md",
+        "line": 9,
+        "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x39",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L9；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "同比增长",
+        "unit": "%",
+        "value": "8.5",
+        "source": "协会原文摘录.md",
+        "line": 9,
+        "quote": "> 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x40",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L9；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "环比增长",
+        "unit": "%",
+        "value": "13.1",
+        "source": "协会原文摘录.md",
+        "line": 9,
+        "quote": "23年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x41",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L9；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "覆盖时期",
+        "unit": "",
+        "value": "2025",
+        "source": "协会原文摘录.md",
+        "line": 15,
+        "quote": "统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+        "use": true,
+        "why": "",
+        "id": "reference_x46",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L15；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "全国乘用车市场零售",
+        "unit": "辆",
+        "value": "2261000.0",
+        "source": "协会原文摘录.md",
+        "line": 17,
+        "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x50",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L17；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "同比下降",
+        "unit": "%",
+        "value": "14.0",
+        "source": "协会原文摘录.md",
+        "line": 17,
+        "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x51",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L17；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "环比增长",
+        "unit": "%",
+        "value": "1.6",
+        "source": "协会原文摘录.md",
+        "line": 17,
+        "quote": "> 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。",
+        "use": true,
+        "why": "",
+        "id": "reference_x52",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L17；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "M03 · 乘用车车市扫描（",
+        "unit": "年",
+        "value": "2026",
+        "source": "协会原文摘录.md",
+        "line": 21,
+        "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "use": true,
+        "why": "",
+        "id": "reference_x55",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L21；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "数值56",
+        "unit": "月",
+        "value": "10",
+        "source": "协会原文摘录.md",
+        "line": 21,
+        "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "use": true,
+        "why": "",
+        "id": "reference_x56",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L21；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "数值57",
+        "unit": "日",
+        "value": "12",
+        "source": "协会原文摘录.md",
+        "line": 21,
+        "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "use": true,
+        "why": "",
+        "id": "reference_x57",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L21；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "至",
+        "unit": "日",
+        "value": "18",
+        "source": "协会原文摘录.md",
+        "line": 21,
+        "quote": "## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+        "use": true,
+        "why": "",
+        "id": "reference_x58",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L21；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "覆盖时期",
+        "unit": "",
+        "value": "2026",
+        "source": "协会原文摘录.md",
+        "line": 23,
+        "quote": "统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场",
+        "use": true,
+        "why": "",
+        "id": "reference_x59",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L23；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "全国乘用车市场零售",
+        "unit": "辆",
+        "value": "789000.0",
+        "source": "协会原文摘录.md",
+        "line": 25,
+        "quote": "> 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+        "use": true,
+        "why": "",
+        "id": "reference_x71",
+        "conflict": true,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L25；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "同期下降",
+        "unit": "%",
+        "value": "26",
+        "source": "协会原文摘录.md",
+        "line": 25,
+        "quote": "10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+        "use": true,
+        "why": "",
+        "id": "reference_x73",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L25；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      },
+      {
+        "name": "较上月同期增长",
+        "unit": "%",
+        "value": "2",
+        "source": "协会原文摘录.md",
+        "line": 25,
+        "quote": "乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2%",
+        "use": true,
+        "why": "",
+        "id": "reference_x74",
+        "conflict": false,
+        "confirmed": true,
+        "scope": "协会原文摘录.md L25；原文适用范围待核对",
+        "note": "",
+        "supplementary": true
+      }
+    ]
+  },
+  "assessment": {
+    "scenario_values": {
+      "36000": 24000000,
+      "24000": -24000000
+    },
+    "model_code": "net[元] = sales * contribution - investment\nbreakeven[辆] = ceil(investment / contribution)\nbaseline_net[元] = expected * contribution - investment\ndownside_net[元] = downside * contribution - investment",
+    "positive_units": 30001,
+    "sales_units": 36000,
+    "one_time_cost_yuan": 120000000,
+    "contribution_per_unit_yuan": 4000,
+    "break_even_units": 30000,
+    "net_contribution_yuan": 24000000,
+    "passes_financial_threshold": true,
+    "recommendation": "分条件推进",
+    "condition": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+    "model_scope": "只使用客户比赛模拟假设计算，未纳入折现、税项、融资和资金机会成本。"
+  },
+  "dependencies": [
+    {
+      "id": "source-file-1",
+      "label": "原始文件｜brief.md",
+      "kind": "source",
+      "description": "# 赛题 02｜咨询公司：为一款燃油 SUV 做改款决策汇报 ## 客户与业务背景 一家车企正在评估是否为旗下燃油 SUV 投入改款预算，计划于 2028 年上市。产品委员会委托一家行业咨询公司回答一个问题：“如果只剩一次改款机会，这笔钱值得现在投吗？什么情况出现时，我们应该改变决定？” 咨询团队手里有行业月报、客户测算和往期汇报模板。最费时的环节是把这些材料变成能经得起追问的建议。例如，一份报告写的是全国乘用车零售量，另一份写的是某款 SUV 的销量预测。两组数字放在同一页，读者很容易误以为它们描述的是同一件事。会上如果客户调低销量预期，顾问还要能当场解释哪些结论会随之改变。 ## 参赛任务 请用 AI 编程工具开发一个可运行的咨询汇报助手。顾问输入研究问题、指定资料范围和 PPT 模板后，产品应完成一次从取材到汇报的工作。 1. **搜集并核验资料。** 从公开网页或本地资料包中自动检索相关内容，为关键数字记录出处、统计对象、时期和单位。遇到口径冲突或缺少燃油 SUV 细分数据时，在使用该数字的位置说明它能支持什么判断、还缺什么证据。 2. **形成决策建议。** 结合行业证据和客户假设，给出推进、暂缓或分条件推进的建议。展示一项影响建议的关键测算，让顾问可以修改假设并重新生成结果。决策方向由团队自行判断。 3. **生成并导出汇报。** 按指定模板生成可编辑的 PPT 和配套汇报提纲。PPT 至少有一张能核对数值和单位的图表，提纲要帮助顾问回答“这个数从哪来”和“什么条件会改变建议”。 ## 用户、场景与业务目标 | 用户 | 使用场景 | 业务目标 | | --- | ",
+      "source": "brief.md",
+      "children": []
+    },
+    {
+      "id": "source-file-2",
+      "label": "原始文件｜public.json",
+      "kind": "source",
+      "description": "{ \"case_id\": \"FDE-02\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"万辆\", \"sou",
+      "source": "public.json",
+      "children": [
+        "assumptions",
+        "market-card-0",
+        "market-card-1",
+        "market-card-2"
+      ]
+    },
+    {
+      "id": "source-file-3",
+      "label": "原始文件｜public_downside.json",
+      "kind": "source",
+      "description": "{ \"case_id\": \"FDE-02-DOWNSIDE\", \"question\": \"判断一款计划于 2028 年上市的燃油 SUV 是否值得投入改款，并说明哪些变化会改变建议。\", \"market_cards\": [ { \"id\": \"M01\", \"report\": \"2023 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2023-12，整月\", \"value\": 235.3, \"unit\": \"万辆\", \"source_url\": \"https://cada.cn/Trends/info_91_9843.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M02\", \"report\": \"2025 年 12 月份全国乘用车市场分析\", \"metric\": \"全国乘用车零售量\", \"period\": \"2025-12，整月\", \"value\": 226.1, \"unit\": \"万辆\", \"source_url\": \"https://www.cada.cn/Trends/info_91_10424.html\", \"locator\": \"1.12月全国乘用车市场回顾／零售\" }, { \"id\": \"M03\", \"report\": \"乘用车车市扫描（2026 年 10 月 12 日至 18 日）\", \"metric\": \"全国乘用车零售量\", \"period\": \"2026-10-01 至 2026-10-18，部分月\", \"value\": 78.9, \"unit\": \"",
+      "source": "public_downside.json",
+      "children": []
+    },
+    {
+      "id": "source-file-4",
+      "label": "原始文件｜协会原文摘录.md",
+      "kind": "source",
+      "description": "# 中国汽车流通协会原文摘录 供离线核对。以下只摘录本项目引用的零售数字，完整语境见原文。 ## M01 · 2023 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 2023年12月乘用车市场零售达到235.3万辆，同比增长8.5%，环比增长13.1%。 原文：https://cada.cn/Trends/info_91_9843.html ## M02 · 2025 年 12 月份全国乘用车市场分析 统计对象：全国乘用车零售量。覆盖时期：2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。 > 12月全国乘用车市场零售226.1万辆，同比下降14.0%，环比增长1.6%。 原文：https://www.cada.cn/Trends/info_91_10424.html ## M03 · 乘用车车市扫描（2026 年 10 月 12 日至 18 日） 统计对象：全国乘用车零售量。覆盖时期：2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。 > 10月1-18日，全国乘用车市场零售78.9万辆，同比去年10月同期下降26%，较上月同期增长2% 原文：https://www.cada.cn/Trends/info_91_10586.html",
+      "source": "协会原文摘录.md",
+      "children": []
+    },
+    {
+      "id": "source-file-5",
+      "label": "原始文件｜__template__/四页客户汇报基础模板.pptx",
+      "kind": "source",
+      "description": "〔第 1 页〕 FIELDNOTE / 客户汇报模板 · 第 1 页 预算建议与成立条件 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 1 / 4 〔第 2 页〕 FIELDNOTE / 客户汇报模板 · 第 2 页 市场证据与口径 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 2 / 4 〔第 3 页〕 FIELDNOTE / 客户汇报模板 · 第 3 页 情景测算与盈亏平衡 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 3 / 4 〔第 4 页〕 FIELDNOTE / 客户汇报模板 · 第 4 页 立项前核实的问题 按客户指定四页结构填写本页结论、证据、测算与行动事项 在此填写经过核验的分析与结果 1 可编辑内容占位符 2 可编辑内容占位符 3 可编辑内容占位符 基础四页模板 · 文字与图形均为可编辑元素 4 / 4",
+      "source": "__template__/四页客户汇报基础模板.pptx",
+      "children": []
+    },
+    {
+      "id": "input",
+      "label": "原始研究要求",
+      "kind": "source",
+      "description": "如果只剩一次改款机会，2028 年燃油 SUV 改款预算是否值得投入？三年累计增量销量降到多少辆会改变建议？",
+      "source": "创建项目时填写的研究要求",
+      "children": [
+        "requirements"
+      ]
+    },
+    {
+      "id": "requirements",
+      "label": "需求解读与可交付结论",
+      "kind": "evidence",
+      "description": "委员会需要决定是否授权改款预算及何时改变建议。以维持现款为比较对象，用上市后三年累计增量测算财务门槛，并单独核验市场证据能否支持销量。将建议、市场、测算和核实事项做成四页汇报。",
+      "source": "项目研究要求、客户测算口径与四页模板",
+      "children": [
+        "market",
+        "assumptions",
+        "recommendation"
+      ]
+    },
+    {
+      "id": "reference_x74",
+      "label": "较上月同期增长",
+      "kind": "source",
+      "description": "2 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x73",
+      "label": "同期下降",
+      "kind": "source",
+      "description": "26 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x71",
+      "label": "全国乘用车市场零售",
+      "kind": "source",
+      "description": "789000.0 辆；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x59",
+      "label": "覆盖时期",
+      "kind": "source",
+      "description": "2026 ；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x58",
+      "label": "至",
+      "kind": "source",
+      "description": "18 日；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x57",
+      "label": "数值57",
+      "kind": "source",
+      "description": "12 日；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x56",
+      "label": "数值56",
+      "kind": "source",
+      "description": "10 月；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x55",
+      "label": "M03 · 乘用车车市扫描（",
+      "kind": "source",
+      "description": "2026 年；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x52",
+      "label": "环比增长",
+      "kind": "source",
+      "description": "1.6 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x51",
+      "label": "同比下降",
+      "kind": "source",
+      "description": "14.0 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x50",
+      "label": "全国乘用车市场零售",
+      "kind": "source",
+      "description": "2261000.0 辆；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x46",
+      "label": "覆盖时期",
+      "kind": "source",
+      "description": "2025 ；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x41",
+      "label": "环比增长",
+      "kind": "source",
+      "description": "13.1 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x40",
+      "label": "同比增长",
+      "kind": "source",
+      "description": "8.5 %；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x39",
+      "label": "乘用车市场零售达到",
+      "kind": "source",
+      "description": "2353000.0 辆；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x37",
+      "label": "数值37",
+      "kind": "source",
+      "description": "2023 年；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x36",
+      "label": "原文位置",
+      "kind": "source",
+      "description": "1.12 月；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x34",
+      "label": "覆盖时期",
+      "kind": "source",
+      "description": "2023 ；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x33",
+      "label": "数值33",
+      "kind": "source",
+      "description": "12 月；",
+      "source": "协会原文摘录.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x20",
+      "label": "| 每辆增量销量带来的贡献 |",
+      "kind": "source",
+      "description": "4000 元；",
+      "source": "brief.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x2",
+      "label": "计划于",
+      "kind": "source",
+      "description": "2028 年；",
+      "source": "brief.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "reference_x1",
+      "label": "赛题",
+      "kind": "source",
+      "description": "02 ；",
+      "source": "brief.md",
+      "children": [
+        "net",
+        "breakeven"
+      ]
+    },
+    {
+      "id": "market-card-0",
+      "label": "M01｜全国乘用车零售量",
+      "kind": "evidence",
+      "description": "235.3 万辆，覆盖 2023-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+      "source": "2023 年 12 月份全国乘用车市场分析",
+      "url": "https://cada.cn/Trends/info_91_9843.html",
+      "children": [
+        "market"
+      ]
+    },
+    {
+      "id": "market-card-1",
+      "label": "M02｜全国乘用车零售量",
+      "kind": "evidence",
+      "description": "226.1 万辆，覆盖 2025-12，整月。原文位置：1.12月全国乘用车市场回顾／零售。",
+      "source": "2025 年 12 月份全国乘用车市场分析",
+      "url": "https://www.cada.cn/Trends/info_91_10424.html",
+      "children": [
+        "market"
+      ]
+    },
+    {
+      "id": "market-card-2",
+      "label": "M03｜全国乘用车零售量",
+      "kind": "evidence",
+      "description": "78.9 万辆，覆盖 2026-10-01 至 2026-10-18，部分月。原文位置：全国乘用车市场零售／10月1-18日。",
+      "source": "乘用车车市扫描（2026 年 10 月 12 日至 18 日）",
+      "url": "https://www.cada.cn/Trends/info_91_10586.html",
+      "children": [
+        "market"
+      ]
+    },
+    {
+      "id": "market",
+      "label": "汇总市场证据及口径",
+      "kind": "evidence",
+      "description": "2023 年 12 月份全国乘用车市场分析：全国乘用车零售量 235.3 万辆（2023-12，整月）；2025 年 12 月份全国乘用车市场分析：全国乘用车零售量 226.1 万辆（2025-12，整月）；乘用车车市扫描（2026 年 10 月 12 日至 18 日）：全国乘用车零售量 78.9 万辆（2026-10-01 至 2026-10-18，部分月）",
+      "source": "public.json",
+      "children": [
+        "market_change",
+        "scope",
+        "slide2"
+      ]
+    },
+    {
+      "id": "market_change",
+      "label": "市场数值比较",
+      "kind": "calculation",
+      "description": "（226.1 ÷ 235.3 − 1）× 100% = -3.9%。前两项对象、单位和整月月份相同，用于市场背景判断。",
+      "source": "基于导入 JSON 中前两项数值计算",
+      "children": [
+        "slide2"
+      ]
+    },
+    {
+      "id": "assumptions",
+      "label": "客户测算输入",
+      "kind": "source",
+      "description": "从导入的客户测算文件提取一次性投入、单辆贡献和累计增量销量。",
+      "source": "public.json",
+      "children": [
+        "investment",
+        "contribution",
+        "sales"
+      ]
+    },
+    {
+      "id": "investment",
+      "label": "一次性投入 12,000 万元",
+      "kind": "客户输入",
+      "description": "上市前一次性改款投入 12,000 万元。",
+      "source": "输入 JSON，one_time_cost_yuan",
+      "children": [
+        "breakeven",
+        "net"
+      ]
+    },
+    {
+      "id": "contribution",
+      "label": "单辆增量贡献 4,000 元",
+      "kind": "客户输入",
+      "description": "每辆相对现款增量销量贡献 4,000 元。",
+      "source": "输入 JSON，contribution_per_unit_yuan",
+      "children": [
+        "breakeven",
+        "net"
+      ]
+    },
+    {
+      "id": "sales",
+      "label": "当前销量假设 36,000 辆",
+      "kind": "客户输入",
+      "description": "上市后三年相对维持现款的累计增量销量为 36,000 辆。",
+      "source": "输入 JSON，active_incremental_units",
+      "children": [
+        "net"
+      ]
+    },
+    {
+      "id": "breakeven",
+      "label": "盈亏平衡销量 30,000 辆",
+      "kind": "calculation",
+      "description": "盈亏平衡销量 30,000 辆。执行代码 ceil(investment / contribution)",
+      "source": "ceil(investment / contribution)",
+      "children": [
+        "recommendation",
+        "slide3"
+      ]
+    },
+    {
+      "id": "net",
+      "label": "三年净贡献 +2,400 万元",
+      "kind": "calculation",
+      "description": "三年净贡献 +2,400 万元。执行代码 sales * contribution - investment",
+      "source": "sales * contribution - investment",
+      "children": [
+        "recommendation",
+        "slide3"
+      ]
+    },
+    {
+      "id": "scope",
+      "label": "市场证据能支持什么",
+      "kind": "evidence",
+      "description": "整月全国乘用车零售量用于描述市场背景。部分月按各自覆盖期单独列示。立项还需燃油 SUV 细分零售、目标车型销量基线、可归因的改款增量和经销商预测。",
+      "source": "市场卡统计对象与时期，及客户决策问题",
+      "children": [
+        "recommendation",
+        "slide2",
+        "verification"
+      ]
+    },
+    {
+      "id": "recommendation",
+      "label": "分条件推进｜立项建议",
+      "kind": "decision",
+      "description": "当前可进入验证阶段，暂不全额放行预算。若复核销量低于 30,001 辆，则转为暂缓。验证车型增量和财务口径后再报批。",
+      "source": "规则：净贡献为正且车型证据待核时分条件推进；净贡献为零或为负时暂缓立项。",
+      "children": [
+        "slide1",
+        "verification",
+        "outline"
+      ]
+    },
+    {
+      "id": "verification",
+      "label": "验证计划与预算复议",
+      "kind": "decision",
+      "description": "市场团队核对目标细分和竞品。产品与渠道团队分别验证现款基线、改款增量与订单。财务核对单辆贡献和投入后重算，再提交预算委员会。",
+      "source": "市场证据缺口与客户测算敏感性",
+      "children": [
+        "slide4"
+      ]
+    },
+    {
+      "id": "slide1",
+      "label": "PPT 第 1 页｜预算建议",
+      "kind": "report",
+      "description": "分条件推进，含成立条件。",
+      "source": "立项建议与客户假设",
+      "children": [
+        "outline"
+      ]
+    },
+    {
+      "id": "slide2",
+      "label": "PPT 第 2 页｜市场证据图表",
+      "kind": "report",
+      "description": "全国乘用车年度十二月对照及部分月 M03 口径说明，注明对象、时期、单位及出处。",
+      "source": "M01、M02、M03 及协会网页",
+      "children": [
+        "outline"
+      ]
+    },
+    {
+      "id": "slide3",
+      "label": "PPT 第 3 页｜情景测算",
+      "kind": "report",
+      "description": "销量、30,000 辆盈亏平衡销量及三年净贡献比较。",
+      "source": "客户模拟数据与公式",
+      "children": [
+        "outline"
+      ]
+    },
+    {
+      "id": "slide4",
+      "label": "PPT 第 4 页｜立项前核实",
+      "kind": "report",
+      "description": "列出待补细分证据和它会怎样改变立项建议。",
+      "source": "市场证据适用范围与决策规则",
+      "children": [
+        "outline"
+      ]
+    },
+    {
+      "id": "outline",
+      "label": "汇报提纲",
+      "kind": "report",
+      "description": "保留来源、计算公式、口径限制和销量变化条件。",
+      "source": "全部四页输出内容",
+      "children": []
+    }
+  ],
+  "text_overrides": []
+}

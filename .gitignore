@@ -1,4 +1,12 @@
-var/
-local_ai/
-__pycache__/
+/var/
+/local_ai/
+**/__pycache__/
+*.pyc
+*.log
 .env
+.env.*
+!.env.example
+*.gguf
+*.key
+*.pem
+

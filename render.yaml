@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: fieldnote-consulting-workspace
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: FIELDNOTE_DATA_DIR
+        value: /data
+      - key: FIELDNOTE_AI_BASE_URL
+        sync: false
+      - key: FIELDNOTE_AI_MODEL
+        sync: false
+      - key: FIELDNOTE_AI_API_KEY
+        sync: false
+      - key: FIELDNOTE_REVIEW_BASE_URL
+        sync: false
+      - key: FIELDNOTE_REVIEW_MODEL
+        sync: false
+      - key: FIELDNOTE_REVIEW_API_KEY
+        sync: false
+

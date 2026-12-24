@@ -1,0 +1,8 @@
+.git
+var
+**/__pycache__
+**/*.pyc
+**/*.log
+local_ai
+docs
+
