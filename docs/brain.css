@@ -1,0 +1,110 @@
+.pin-area{position:absolute;background:#278aff20;border-bottom:2px solid #2883ec;pointer-events:none}
+.pin-area.done{background:#428e7814;border-color:#428e78}
+.slide-stage .pin{position:absolute;z-index:2;display:grid;place-items:center;min-width:21px;height:21px;padding:0 4px;border-radius:99px;border:1px solid white;background:#087df2;color:white;font:600 11px/1 system-ui;box-shadow:0 2px 5px #0055bc33;cursor:pointer;user-select:none}
+.slide-stage .pin.done{background:#527c70}
+.slide-stage .pin:hover{transform:scale(1.12)}
+.report-image .inline-comment{margin:12px 0;padding:14px;text-align:left}
+.inline-comment>header,.step-detail header,.journey>header,.journey section>header,.walk-result,.whiteboard>footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.review-parent{gap:0;border-radius:9px}
+.review-parent:has(.current){background:#e9e9ed}
+.review-parent .rail-destination{flex:1;min-width:0;background:transparent}
+.review-parent>button+button{display:grid;place-items:center;padding:7px;margin-right:4px;color:#545961}
+.review-parent>button+button:hover{background:#0000000d}
+.review-parent svg{transition:transform .2s}
+.review-parent [aria-expanded=true] svg{transform:rotate(180deg)}
+.review-children{animation:reveal .16s ease-out}
+@keyframes reveal{from{opacity:0;transform:translateY(-4px)}}
+.workspace-rail:not(.is-collapsed) :is(.rail-more,.file-tree,.rail-lists){border-top:1px solid #dedfe4;margin-top:13px;padding-top:10px}
+.workspace-rail .rail-history,.rail-lists .rail-archive{border:0;margin-top:3px;padding-top:2px}
+.workspace-rail .rail-history summary,.workspace-rail .rail-more summary,.workspace-rail .rail-project-label,.file-tree strong{font-size:12px;font-weight:600;color:#656973}
+.file-tree .tree-list summary button{color:#363f48;font-weight:500}
+.file-tree .file-row{font-size:12px}
+.chat-actions,.team-box .qa-conversation h2{display:flex;align-items:center;gap:8px}
+.chat-actions{flex-wrap:wrap;justify-content:flex-end}
+.team-box .qa-conversation h2 button[data-qa-chat]{min-width:0;flex:1}
+.team-box .qa-conversation h2 button.read-link,.chat-actions .read-link{display:block;width:auto;flex:none;border:none;border-radius:7px;font-size:12px;padding:7px 11px;margin-right:10px;color:#215a8c;background:#eef5fd;cursor:pointer;white-space:nowrap}
+.read-link:hover{filter:brightness(.96)}
+.api-fields{display:grid;gap:12px;padding:10px 0}
+.api-fields p{color:#656973;font-size:13px;line-height:1.6}
+.desk-line{flex-wrap:wrap;background:#f6f7f8;padding:5px 11px;border:1px solid #edeff0;border-radius:12px;gap:8px}
+.desk-line .desk-next{min-width:0}
+.desk-line .desk-next>button:first-child{flex-wrap:wrap;gap:10px}
+.desk-line .desk-next strong{font-weight:550}
+.desk-main .desk-line button.notes-toggle{font-size:13px;padding-inline:12px;border-left:1px solid #dedfe3;border-radius:0}
+.desk-line button b{padding:2px 7px;border-radius:9px;background:#ffecd3;color:#985416}
+.desk-line button:disabled b{color:#656973;background:#e5e7eb}
+#save-state{margin-left:auto;font-size:12px}
+.desk-notes{max-height:280px;overflow:auto}
+.desk-turn small{color:#80868e;margin-left:10px;font-size:12px}
+.replay-caption{max-width:800px;margin:12px auto;color:#6a6558;font-size:13px;line-height:1.7;background:#faf7ef;border-radius:9px;padding:10px 14px}
+.desk-main:has(.whiteboard) #desk-form{width:100%;padding:7px 12px}
+.desk-main:has(.whiteboard) #desk-form textarea{height:36px}
+.desk-body:has(.whiteboard){display:flex;flex-direction:column;padding-inline:0}
+.desk-main.immersive{position:fixed;inset:0;z-index:45;margin:0!important;width:100%;height:100dvh;background:white}
+.immersive .project-header,.immersive .desk-line,.immersive #desk-form,.immersive .desk-hints,.immersive .desk-preview{display:none}
+.immersive .desk-center{padding:6px 18px}
+.whiteboard{display:flex;flex-direction:column;flex:1;min-height:300px;gap:10px}
+.whiteboard .board-tools{gap:5px}
+.desk-main .whiteboard .board-tools button{padding:7px 10px;font-size:12px}
+.desk-main .whiteboard .board-tools [data-desk=full]{background:#21262b;color:white}
+.desk-main .whiteboard .board-tools [data-desk=plan]{background:#e5f2ec;color:#216255}
+.board-viewport{position:relative;flex:1;min-height:200px}
+.board-scroll{position:absolute;inset:0;height:auto;margin:0;background:#f8f9fb;border-color:#e1e5eb;scrollbar-width:thin;overscroll-behavior:contain}
+.board-paper{width:5500px;height:5500px;background:radial-gradient(#d8dee4 1px,transparent 1px) 0 0/20px 20px;cursor:grab;touch-action:none}
+.board-paper:active{cursor:grabbing}
+.board-paper .idea{width:235px;padding:9px 13px 11px;background:#fff;border:1px solid #d8e1f1;border-top:3px solid #6886ba;box-shadow:0 3px 8px #2137530a;cursor:default}
+.board-paper .idea header{color:#436490;font-weight:550;padding:0;gap:3px}
+.desk-main .idea header button{font-size:12px;padding:3px 5px;color:inherit}
+.board-paper .idea textarea{font-family:inherit;font-size:14px;line-height:1.48;font-weight:500;width:100%;padding:4px 0;resize:none;color:#232d37;height:72px;margin:4px 0;scrollbar-width:thin;box-shadow:none}
+.board-paper .idea textarea:disabled{opacity:1}
+.board-paper .idea textarea:focus{outline:1px solid #c6d3e8}
+.board-paper .task-card{border-color:#dedfdc;border-top-color:#cc9255}
+.board-paper .task-card.ran{border-top-color:#33897a}
+.board-paper .task-card header{color:#267265}
+.desk-main .idea .step-info{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.6;color:#46695d;background:#f1f7f5;text-align:left;width:100%;padding:5px 8px 0;height:44px}
+.board-empty{position:absolute;left:122px;top:138px;max-width:620px;text-align:center;line-height:1.9;color:#506377}
+.zoom-bar,.step-detail{position:absolute;background:white;border:1px solid #dfe4eb;border-radius:11px;box-shadow:0 3px 12px #273d5210;padding:5px}
+.zoom-bar{bottom:14px;left:14px;display:flex;align-items:center;font-size:12px;gap:2px}
+.zoom-bar small{padding:0 6px;color:#6b727d}
+.step-detail{right:12px;top:12px;bottom:12px;width:min(360px,88%);overflow:auto;padding:16px;line-height:1.65;font-size:13px;z-index:2}
+.step-detail h3{font-size:15px;margin:12px 0}
+.step-detail p,.step-detail small{display:block;color:#656973;margin:4px 0 12px}
+.desk-main .step-detail button{color:#285a83;background:#f3f6f8;margin:2px}
+.whiteboard>footer,.whiteboard>footer button{color:#717983;font-size:12px}
+.whiteboard>footer span{margin-right:auto}
+.journey{width:min(910px,100%);margin:14px auto 50px;line-height:1.65;overflow-wrap:anywhere;font-size:14px}
+.journey h1{font-size:24px;line-height:1.4;margin:5px 0}
+.journey h2{font-size:17px;font-weight:600;margin:0}
+.journey time,.journey small,.journey section p{color:#707782;font-size:13px}
+.walk-result{margin:18px 0 25px;padding:12px 17px;background:#edf5f1;border-radius:11px;color:#28594c;flex-wrap:wrap}
+.walk-result span{flex:1}
+.journey>section{border-left:1px solid #dee4e8;position:relative;padding:0 0 26px 28px;margin-left:16px}
+.journey section>i{position:absolute;left:-16px;top:-2px;width:31px;line-height:31px;text-align:center;font:600 12px/31px system-ui;color:#426259;background:#eef3f1;border-radius:50%;border:1px solid white}
+.journey section>header{margin-bottom:10px}
+.walk-row{display:grid;grid-template-columns:minmax(85px,16%) 1fr;gap:14px;padding:7px 0;white-space:pre-wrap}
+.journey details{background:#f8f9fa;border-radius:8px;padding:10px 15px;margin:6px 0}
+.journey summary{font-weight:500;cursor:pointer}
+.walk-links,.walk-map{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.journey .walk-links button{background:transparent;color:#256354;border:0;cursor:pointer;padding:5px 8px;font-size:13px}
+.journey .walk-links button:hover{background:#edf5f1;border-radius:6px}
+.walk-map button{flex:1;min-width:155px;background:white;border:1px solid #dde3e5;border-top:2px solid #488578;padding:12px;border-radius:8px;text-align:left;cursor:pointer;line-height:1.65;font-size:13px}
+.walk-map small{display:block;color:#317567;margin-bottom:4px}
+.journey pre{white-space:pre-wrap}
+@media(max-width:750px){
+.immersive .desk-center{padding:4px 9px}
+.desk-main .whiteboard .board-tools button{padding:5px}
+.whiteboard>footer span,.desk-line #save-state{display:none}
+.desk-line .desk-next small{display:inline}
+.desk-line{gap:2px;padding:4px}
+.journey h1{font-size:19px}
+.journey>header,.journey section>header{align-items:start;flex-direction:column;gap:4px}
+.journey>section{padding-left:20px}
+.walk-row{grid-template-columns:1fr;gap:3px}
+.team-box .qa-conversation h2 button.read-link{padding:6px;margin-right:5px}
+}
+@media print{.pin,.pin-area{display:none!important}}
+.sample-links{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.chat-actions .read-link[hidden]{display:none}
+.report-image .inline-comment{background:white;border:1px solid #d6e4f1;border-radius:12px;box-shadow:0 4px 12px #14498908}
+.report-image .inline-comment .comment-card{padding:12px 0 0}
+@media(max-width:650px){.desk-main.immersive .desk-grid:has(.desk-preview) .desk-body{min-height:250px}.whiteboard .board-tools strong{font-size:14px}}

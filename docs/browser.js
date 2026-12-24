@@ -1,0 +1,134 @@
+(() => {
+  "use strict";
+  const nativeFetch=window.fetch.bind(window);
+  const home=new URL("./",location.href);
+  const version="pages-20261224-1";
+  const waiting=new Map();
+  let number=0,readyResolve,readyReject;
+  const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject});
+  const loading=document.querySelector("#startup-status");
+  function fatal(message){
+    if(loading)loading.textContent="暂时无法打开工作区，请重新加载。";
+    document.querySelector("#startup-retry")?.removeAttribute("hidden");
+    console.error(message);
+    readyReject(Error(message));
+    for(const job of waiting.values())job.reject(Error(message));
+    waiting.clear();
+  }
+  const url=new URL("browser-worker.js?v="+version,home);
+  let worker,port;
+  try{
+    if("SharedWorker" in window){worker=new SharedWorker(url,{name:"fieldnote-pages-workspace-v1"});port=worker.port;port.start();}
+    else{worker=new Worker(url);port=worker;}
+  }catch(e){fatal(String(e));return}
+  worker.onerror=e=>fatal(e.message||"工作区运行环境未能启动");
+  port.onmessage=e=>{
+    const m=e.data;
+    if(m.type==="status"){if(loading?.isConnected)loading.textContent=m.text;return;}
+    if(m.type==="fatal"){fatal(m.error);return;}
+    if(m.type==="ready"){readyResolve();return;}
+    if(m.type==="result"){
+      const pending=waiting.get(m.id);if(!pending)return;
+      waiting.delete(m.id);
+      m.error?pending.reject(Error(m.error)):pending.resolve(m.result);
+    }
+  };
+  const rpc=async(type,values={})=>{
+    await ready;
+    const id=++number;
+    return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});port.postMessage({id,type,...values})});
+  };
+  const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  const apiPath=value=>{
+    const u=new URL(value instanceof Request?value.url:String(value),location.href);
+    if(u.origin!==location.origin)return null;
+    const path=u.pathname.startsWith(home.pathname)?"/"+u.pathname.slice(home.pathname.length):u.pathname;
+    return path.startsWith("/api/")||path==="/healthz"?path+u.search:null;
+  };
+  window.fetch=async(input,init={})=>{
+    const path=apiPath(input);if(!path)return nativeFetch(input,init);
+    const headers=Object.fromEntries(new Headers(init.headers||(input instanceof Request?input.headers:{})));
+    const method=(init.method||(input instanceof Request?input.method:"GET")).toUpperCase();
+    let body=init.body;
+    if(body===undefined&&input instanceof Request&&method!=="GET")body=await input.clone().text();
+    const r=await rpc("request",{path,method,body:body||"",headers,host:location.host});
+    return new Response(decode(r.body),{status:r.status,headers:r.headers});
+  };
+  async function downloadResponse(response,filename,preview){
+    if(!response.ok){const error=await response.json().catch(()=>({}));throw Error(error.error||"文件暂时无法打开");}
+    const blob=await response.blob(),href=URL.createObjectURL(blob);
+    if(preview){preview.location.replace(href);return;}
+    const a=document.createElement("a");a.href=href;
+    const d=response.headers.get("Content-Disposition")||"";
+    const match=d.match(/filename\*=UTF-8''([^;]+)/i);
+    a.download=filename|| (match?decodeURIComponent(match[1]):"项目文件");a.click();
+    setTimeout(()=>URL.revokeObjectURL(href),60000);
+  }
+  window.addEventListener("click",e=>{
+    const anchor=e.target.closest?.("a[href]");if(!anchor)return;
+    const path=apiPath(anchor.href);if(!path)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const inline=anchor.target==="_blank"&&!anchor.hasAttribute("download")&&!/[?&]download=1/.test(path);
+    const target=inline?window.open("about:blank","_blank"):null;
+    window.fetch(path).then(r=>downloadResponse(r,anchor.getAttribute("download"),target)).catch(err=>{target?.close();alert(err.message)});
+  },true);
+  const frameRequests=new WeakSet();
+  function updateBrowserUI(){
+    document.querySelectorAll(".workspace-rail>footer").forEach(el=>{
+      if(el.dataset.browserReady)return;
+      el.dataset.browserReady="true";el.innerHTML='<button type="button" data-browser-storage title="数据保存在当前浏览器，可导出备份"><i class="local-status"></i>浏览器工作区 <span>备份 ↗</span></button>';
+    });
+    document.querySelectorAll(".workspace-header").forEach(header=>{
+      if(header.querySelector("[data-browser-storage]"))return;
+      const button=document.createElement("button");button.type="button";button.dataset.browserStorage="";
+      button.className="browser-save-button";button.textContent="浏览器保存 · 备份";header.append(button);
+    });
+    document.querySelectorAll("iframe[src]").forEach(async frame=>{
+      const path=apiPath(frame.getAttribute("src"));if(!path||frameRequests.has(frame))return;
+      frameRequests.add(frame);
+      try{const r=await window.fetch(path);if(r.ok)frame.src=URL.createObjectURL(await r.blob());}
+      catch(e){console.warn(e)}
+    });
+  }
+  new MutationObserver(updateBrowserUI).observe(document.querySelector("#app"),{childList:true,subtree:true});
+  document.addEventListener("click",e=>{
+    if(e.target.closest("[data-browser-storage]"))showStorage();
+  });
+  function showStorage(){
+    if(document.querySelector("#browser-storage"))return;
+    const panel=document.createElement("dialog");panel.id="browser-storage";
+    panel.innerHTML='<header><h2>浏览器工作区</h2><button aria-label="关闭">×</button></header><p>项目资料、批注、对话和交付文件保存在当前浏览器。刷新或关闭后，下次打开会继续保留。</p><p>不同电脑和浏览器各自保存项目。如需转移，可以导出备份后在另一台设备导入。身份切换用于体验三方流程。</p><div class="storage-actions"><button class="button-primary" data-backup>导出项目备份</button><label class="button-secondary">导入项目备份<input hidden type="file" accept=".zip" data-restore></label></div><small>备份不包含 API 密钥。AI 请求发送到你在项目中设置的服务，服务需要支持浏览器跨域访问。</small><p class="storage-status" role="status"></p>';
+    document.body.append(panel);panel.showModal();
+    panel.querySelector("header button").onclick=()=>panel.close();
+    panel.onclose=()=>panel.remove();
+    const note=panel.querySelector(".storage-status");
+    panel.querySelector("[data-backup]").onclick=async()=>{
+      note.textContent="正在打包项目…";
+      try{
+        const result=await rpc("backup");
+        await downloadResponse(new Response(decode(result.data),{headers:{"Content-Type":"application/zip"}}),"FIELDNOTE_项目备份_"+new Date().toISOString().slice(0,10)+".zip");
+        note.textContent="项目备份已生成。";
+      }catch(e){note.textContent=e.message}
+    };
+    panel.querySelector("[data-restore]").onchange=async e=>{
+      const file=e.target.files[0];if(!file)return;
+      note.textContent="正在导入项目…";
+      try{
+        if(file.size>100000000)throw Error("请选择小于 100 MB 的项目备份。");
+        const bytes=new Uint8Array(await file.arrayBuffer());let text="";
+        for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));
+        const result=await rpc("restore",{data:btoa(text)});
+        note.textContent="已导入 "+result.count+" 个项目。正在更新工作区…";
+        location.assign(home.href);
+      }catch(err){note.textContent=err.message}
+    };
+  }
+  // Export only the stable browser API for functional checks.
+  window.FIELDNOTE_BROWSER=Object.freeze({ready,backup:()=>rpc("backup"),restore:data=>rpc("restore",{data}),version});
+  ready.then(()=>{
+    const script=document.createElement("script");
+    script.src=new URL("app.js?v="+version,home).href;
+    script.onerror=()=>fatal("页面程序下载失败");
+    document.body.append(script);
+  }).catch(()=>{});
+})();

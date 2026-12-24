@@ -1,7 +1,8 @@
 {
-  "mode": "local-tunnel",
-  "platform_url": "https://w5oueh-ip-112-54-164-163.tunnelmole.net",
-  "computer_must_stay_on": true,
-  "updated_at": "2026-12-24T07:19:02.035728+00:00",
-  "repository": "https://github.com/smallgao2004/fieldnote-consulting-workspace"
+  "mode": "github-pages-browser",
+  "platform_url": "https://smallgao2004.github.io/fieldnote-consulting-workspace/",
+  "computer_must_stay_on": false,
+  "storage": "browser-indexeddb",
+  "api": "project-configured",
+  "multi_device_sync": false
 }

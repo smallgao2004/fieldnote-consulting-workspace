@@ -1,0 +1,48 @@
+"""Rebuild the GitHub Pages site using the original Python platform and local browser adapter."""
+from pathlib import Path
+import shutil,zipfile,json,urllib.request,hashlib,tarfile,io,base64
+
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parent
+APP=ROOT/'app'
+OUT=ROOT/'docs'
+CACHE=HERE/'.build-cache'
+OUT.mkdir(exist_ok=True)
+CACHE.mkdir(exist_ok=True)
+for f in (APP/'static').iterdir():
+    if f.is_file() and f.name not in ('index.html','test_stress.js'):shutil.copy2(f,OUT/f.name)
+js=OUT/'app.js'
+txt=js.read_text(encoding='utf8')
+txt=txt.replace('使用系统 API · 展开可设置自有 API','设置项目 API · 全项目成员共用')
+txt=txt.replace('选填，留空沿用系统复核模型','必填，使用不同的模型独立复核')
+js.write_text(txt,encoding='utf8')
+vendor=OUT/'runtime'
+vendor.mkdir(exist_ok=True)
+names=['pyodide.js','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json']
+if not all((vendor/n).exists() for n in names):
+    meta=json.load(urllib.request.urlopen('https://registry.npmjs.org/pyodide/0.27.7',timeout=30))
+    data=urllib.request.urlopen(meta['dist']['tarball'],timeout=120).read()
+    expected=meta['dist']['integrity'].removeprefix('sha512-')
+    assert base64.b64encode(hashlib.sha512(data).digest()).decode()==expected
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:
+        for m in archive.getmembers():
+            if m.isfile() and m.name.split('/')[-1] in names:
+                (vendor/m.name.split('/')[-1]).write_bytes(archive.extractfile(m).read())
+with zipfile.ZipFile(OUT/'workspace.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for p in APP.rglob('*'):
+        rel=p.relative_to(APP)
+        if p.is_file() and (len(rel.parts)==1 and p.suffix=='.py' and not p.name.startswith('test_') or rel.parts[0] in ('examples','inputs','templates')):
+            z.write(p,'fieldnote/'+rel.as_posix())
+    meta=CACHE/'pypdf.json'
+    if not meta.exists():meta.write_bytes(urllib.request.urlopen('https://pypi.org/pypi/pypdf/5.9.0/json',timeout=30).read())
+    wheel=CACHE/'pypdf.whl'
+    record=next(f for f in json.loads(meta.read_text())['urls'] if f['filename'].endswith('.whl'))
+    if not wheel.exists():wheel.write_bytes(urllib.request.urlopen(record['url'],timeout=90).read())
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest()==record['digests']['sha256']
+    with zipfile.ZipFile(wheel) as pdf:
+        for n in pdf.namelist():
+            if n.startswith('pypdf/') or '.dist-info/licenses/' in n:z.writestr('fieldnote/'+n,pdf.read(n))
+for f in ['index.html','browser.js','browser-worker.js','browser_adapter.py','browser.css','status.json','HOSTING.md']:
+    shutil.copy2(HERE/f,OUT/f)
+(OUT/'.nojekyll').write_text('')
+print('Built',OUT)

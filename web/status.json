@@ -1,0 +1,8 @@
+{
+  "mode": "github-pages-browser",
+  "platform_url": "https://smallgao2004.github.io/fieldnote-consulting-workspace/",
+  "computer_must_stay_on": false,
+  "storage": "browser-indexeddb",
+  "api": "project-configured",
+  "multi_device_sync": false
+}

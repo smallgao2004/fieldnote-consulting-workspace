@@ -1,0 +1,23 @@
+.browser-loading{min-height:90dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,"Microsoft YaHei",sans-serif;color:#313b35;padding:24px;box-sizing:border-box;text-align:center}
+.browser-brand{background:#2b332e;color:white;width:44px;height:44px;font-size:29px;font-weight:700;border-radius:12px;line-height:44px}
+.browser-loading h1{font-size:20px;letter-spacing:2px;margin:18px 0 9px}
+.browser-loading p{font-size:14px;color:#69766c;margin:0 0 24px}
+.browser-loading small{max-width:330px;font-size:12px;line-height:1.8;color:#879087;margin:20px 0}
+.startup-progress{height:3px;width:180px;background:#e7ede8;border-radius:5px;overflow:hidden}
+.startup-progress i{display:block;background:#668a74;width:40%;height:100%;animation:startup 1.8s ease-in-out infinite}
+@keyframes startup{from{transform:translateX(-110%)}to{transform:translateX(350%)}}
+#startup-retry{border:1px solid #d7e0da;border-radius:8px;background:white;font:inherit;font-size:13px;padding:9px 16px;cursor:pointer}
+.workspace-rail>footer>[data-browser-storage]{display:flex;gap:5px;align-items:center;background:none;border:0;color:#858f88;font:inherit;font-size:11px;padding:0;cursor:pointer;width:100%;text-align:left}
+[data-browser-storage]>span{margin-left:auto;font-size:10px}
+#browser-storage{width:min(490px,calc(100vw - 40px));box-sizing:border-box;border:1px solid #e0e5e1;border-radius:16px;padding:26px 28px;color:#303a33;box-shadow:0 18px 90px #17281b26}
+#browser-storage::backdrop{background:#18251e44}
+#browser-storage header{display:flex;align-items:center;justify-content:space-between}
+#browser-storage h2{font-size:20px;margin:0}
+#browser-storage header button{border:0;background:#f2f4f2;border-radius:7px;width:28px;height:28px;font-size:21px;cursor:pointer}
+#browser-storage p{font-size:14px;line-height:1.9;color:#657368}
+#browser-storage small{font-size:12px;line-height:1.8;color:#8b958d;display:block}
+.storage-actions{display:flex;gap:12px;flex-wrap:wrap;margin:23px 0}
+.storage-actions label{cursor:pointer}
+.storage-status{color:#407252!important;font-size:12px!important}
+
+.workspace-header>.browser-save-button{margin-left:auto;background:none;border:0;font:inherit;font-size:12px;color:#718074;cursor:pointer;padding:4px 0 4px 12px}
