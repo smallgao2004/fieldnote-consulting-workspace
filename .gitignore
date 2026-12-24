@@ -1,0 +1,4 @@
+var/
+local_ai/
+__pycache__/
+.env
