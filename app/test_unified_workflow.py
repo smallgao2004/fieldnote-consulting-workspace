@@ -480,6 +480,9 @@ class UnifiedWorkflow(unittest.TestCase):
         self.assertTrue(updated['data']['review_record']['ok'])
         self.assertFalse(next(c for c in updated['comments'] if c['id']==cid)['resolved'])
         self.assertTrue(next(c for c in updated['comments'] if c['id']==cid)['reply'])
+        closed=self.call('/api/comments/'+cid+'/confirm',dict(project_id=pid,role='manager'))['comment']
+        self.assertNotIn('ai_thread',closed)
+        self.assertNotIn('ai_proposal',closed)
 
     def test_annotation_ai_signed_case_only_proposes_and_reply_keeps_report_unchanged(self):
         import local_models

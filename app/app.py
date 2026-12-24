@@ -495,9 +495,12 @@ def request_recipient(comment: dict) -> str | None:
     return comment.get("recipient") or ("consultant" if comment["role"] in {"manager", "committee"} or comment.get("selected_text") else None)
 
 
+def public_comment(item: dict, role: str) -> dict:
+    return {key:value for key,value in item.items() if role=='consultant' or key not in ('ai_thread','ai_proposal')}
+
+
 def requests_for(comments: list, role: str) -> list:
-    return [{key:value for key,value in item.items() if role=='consultant' or key not in ('ai_thread','ai_proposal')}
-            for item in comments if request_recipient(item) and role in (item["role"], request_recipient(item))]
+    return [public_comment(item,role) for item in comments if request_recipient(item) and role in (item["role"], request_recipient(item))]
 
 
 def project_progress(project: dict) -> dict:
@@ -1318,7 +1321,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(participants)==1:
                 context["private_notes"]=[m["text"] for m in project.get("assistant_threads",{}).get(role,[])[-6:]]
             context["shared_messages"]=workbench.conversations(project,participants)
-            context["comments"] = [item for item in project.get("comments", [])
+            context["comments"] = [public_comment(item,audience) for item in project.get("comments", [])
                                    if participants <= {item["role"], request_recipient(item) or "consultant"}]
         try:
             answer = answer_with_model(message["text"], context, project_progress(context), approved, history)
@@ -2003,7 +2006,7 @@ class Handler(BaseHTTPRequestHandler):
                     persist_active()
                 else:
                     save_discussion(project)
-                return self.json_reply({"comment": item}, 201)
+                return self.json_reply({"comment": public_comment(item,payload.get("role") or ACTIVE_ROLE)}, 201)
             if len(parts) == 4 and parts[:2] == ["api", "comments"] and parts[3] in {"follow-up", "confirm"}:
                 project_id = payload.get("project_id", "")
                 project = PROJECTS.get(project_id)
@@ -2029,7 +2032,7 @@ class Handler(BaseHTTPRequestHandler):
                     persist_active()
                 else:
                     save_discussion(project)
-                return self.json_reply({"comment": comment})
+                return self.json_reply({"comment": public_comment(comment,payload.get("role") or ACTIVE_ROLE)})
             if len(parts) == 4 and parts[:2] == ["api", "comments"] and parts[3] == "reply":
                 project_id = payload.get("project_id", ACTIVE_PROJECT_ID)
                 if project_id not in PROJECTS:
@@ -2087,7 +2090,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not active_project().get('final_report'):
                     active_project()["status"] = "待顾问确认最终版本" if not any(not item["resolved"] for item in COMMENTS) else "收到审阅意见，待顾问处理"
                 persist_active()
-                return self.json_reply({"comment": comment})
+                return self.json_reply({"comment": public_comment(comment,payload.get("role") or ACTIVE_ROLE)})
             if path.startswith("/api/strategies/") and path.endswith("/apply"):
                 strategy_id = path.split("/")[3]
                 if not any(item["id"] == strategy_id for item in STRATEGIES):
