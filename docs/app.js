@@ -920,16 +920,18 @@
 
   function demoProjectOverview() {
     if(!demoProjects) return "";
-    const archived=null;
-    const complete=s.projects.find(p=>p.id==="project-b30f43fc"&&!p.archived_at&&p.progress?.stage==="completed");
+    // The completed sample remains available as a result showcase. Only its old archive label is removed.
+    const archived=demoProjects.archived;
+    const complete=s.projects.find(p=>p.id==="project-b30f43fc"&&!p.archived_at&&p.progress?.stage==="completed")||archived;
+    const completeTitle=(complete?.title||"").replace("归档示例","案例");
     return '<section class="overview-examples" aria-labelledby="overview-examples-title">'+
       '<h2 id="overview-examples-title">展示项目</h2><div class="overview-examples-grid">'+
       '<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="draft" aria-hidden="true"></span>准备中</p>'+
       '<h3>'+esc(demoProjects.draft_title)+'</h3><p>从空白项目开始，每次操作均由你点击，逐步完成搭建、审阅与交付。</p>'+
       '<button type="button" class="button-secondary" data-action="open-draft-demo"'+(openingDemo?' disabled':'')+'>'+(openingDemo?"正在创建…":"创建体验副本")+'</button></article>'+
       (complete?'<article class="overview-example"><p class="overview-status"><span class="rail-status" data-tone="done" aria-hidden="true"></span>已结束</p>'+
-      '<h3>'+esc(complete?.title||archived.title)+'</h3><p>从建项填写、工作台对话、白板推导到三方评审与签收。</p>'+
-      '<div class="sample-links"><button class="button-primary" data-sample="report" data-open="'+esc(complete?.id||archived.id)+'">打开项目</button><button class="button-secondary" data-sample="report" data-open="'+esc(complete?.id||archived.id)+'">查看报告</button>'+""+'</div></article>':'')+'</div></section>';
+      '<h3>'+esc(completeTitle)+'</h3><p>查看已完成的项目报告、原始资料、评审记录与最终交付文件。</p>'+
+      '<div class="sample-links"><button class="button-primary" data-sample="report" data-open="'+esc(complete.id)+'">打开项目</button><button class="button-secondary" data-sample="report" data-open="'+esc(complete.id)+'">查看报告</button>'+""+'</div></article>':'')+'</div></section>';
   }
 
   // A guided copy starts empty. Sending always uses an explicit project control.
