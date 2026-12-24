@@ -4,7 +4,8 @@ import shutil,zipfile,json,urllib.request,hashlib,tarfile,io,base64
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
-APP=ROOT/'app'
+import os
+APP=Path(os.environ.get('FIELDNOTE_WEB_APP',str(ROOT/'app')))
 OUT=ROOT/'docs'
 CACHE=HERE/'.build-cache'
 OUT.mkdir(exist_ok=True)
@@ -69,6 +70,9 @@ for role,report in data['report'].items():
     (OUT/('bootstrap-'+role+'.bin')).write_bytes(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf8'),compresslevel=9,mtime=0))
 version=hashlib.sha256((OUT/'app.bundle.bin').read_bytes()+(OUT/'browser.js').read_bytes()+(OUT/'browser-worker.js').read_bytes()+(OUT/'workspace.zip').read_bytes()).hexdigest()[:12]
 index=OUT/'index.html'
-index.write_text(index.read_text(encoding='utf8').replace('src="browser.js"','src="browser.js?v='+version+'"'),encoding='utf8')
+html=index.read_text(encoding='utf8').replace('src="browser.js"','src="browser.js?v='+version+'"')
+for css in ['styles.css','clarity.css','desk.css','brain.css','tour.css','browser.css']:
+    html=html.replace('href="'+css+'"','href="'+css+'?v='+version+'"')
+index.write_text(html,encoding='utf8')
 (OUT/'.nojekyll').write_text('')
 print('Built',OUT)

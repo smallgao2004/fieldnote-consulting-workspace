@@ -378,6 +378,26 @@ class UnifiedWorkflow(unittest.TestCase):
         run['sections'][2]['body']='新增市场规模 999999 亿元。'
         self.assertTrue(any('未匹配' in issue for issue in pipeline.numeric_review(project,run)))
 
+    def test_completed_example_can_configure_project_api(self):
+        import local_models,model_qa
+        app.load_demo_archive()
+        pid=app.DEMO_ARCHIVE_ID
+        before=deepcopy(app.PROJECTS[pid]['final_report'])
+        try:
+            config=dict(project_id=pid,role='consultant',base_url='https://example.invalid/v1',
+                        model='example-primary',reviewer='example-review',api_key='example-test-key')
+            with patch.object(model_qa,'request_completion',return_value='OK'):
+                result=self.call('/api/project-qa/settings',config)
+            self.assertTrue(result['custom'])
+            for role in ['consultant','manager','committee']:
+                result=self.call('/api/project-qa/status?project='+pid+'&role='+role)
+                self.assertEqual(result['model'],'example-primary')
+            self.assertEqual(app.PROJECTS[pid]['final_report'],before)
+            self.call('/api/project-qa/settings',dict(project_id=pid,role='consultant',reset=True))
+        finally:
+            local_models.save_override(pid)
+            app.PROJECTS.pop(pid,None)
+
     def test_project_model_scope(self):
         import local_models,model_qa
         from concurrent.futures import ThreadPoolExecutor

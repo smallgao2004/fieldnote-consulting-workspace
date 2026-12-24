@@ -102,10 +102,45 @@
     const anchor=e.target.closest?.("a[href]");if(!anchor)return;
     const path=apiPath(anchor.href);if(!path)return;
     e.preventDefault();e.stopImmediatePropagation();
+    if(path.startsWith("/api/source?")&&!anchor.hasAttribute("download")&&!/[?&]download=1/.test(path)){
+      showSource(path,anchor);return;
+    }
     const inline=anchor.target==="_blank"&&!anchor.hasAttribute("download")&&!/[?&]download=1/.test(path);
     const target=inline?window.open("about:blank","_blank"):null;
     window.fetch(path).then(r=>downloadResponse(r,anchor.getAttribute("download"),target)).catch(err=>{target?.close();alert(err.message)});
   },true);
+  async function showSource(path,anchor){
+    const previousFocus=document.activeElement;
+    const dialog=document.createElement("dialog");
+    dialog.className="browser-source-reader";
+    const name=new URL(path,location.origin).searchParams.get("path").split("/").at(-1);
+    dialog.innerHTML='<header><button type="button" data-source-back>← 返回上一步</button><strong></strong><button type="button" data-source-download>下载原件</button><button type="button" data-source-close aria-label="关闭原件">×</button></header><div class="source-reader-body"><p>正在读取原件…</p></div>';
+    dialog.querySelector("header strong").textContent=name;
+    document.body.append(dialog);dialog.showModal();
+    let objectURL;
+    const close=()=>dialog.close();
+    dialog.querySelector("[data-source-back]").onclick=close;
+    dialog.querySelector("[data-source-close]").onclick=close;
+    dialog.onclose=()=>{if(objectURL)URL.revokeObjectURL(objectURL);dialog.remove();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});};
+    dialog.querySelector("[data-source-download]").onclick=()=>window.fetch(path).then(r=>downloadResponse(r,name,null)).catch(e=>alert(e.message));
+    const body=dialog.querySelector(".source-reader-body");
+    try{
+      if(/\.pdf$/i.test(name)){
+        const response=await window.fetch(path);
+        if(!response.ok)throw Error((await response.json()).error||"原件无法打开。");
+        objectURL=URL.createObjectURL(await response.blob());
+        if(!dialog.isConnected){URL.revokeObjectURL(objectURL);return;}
+        const frame=document.createElement("iframe");frame.title=name;frame.src=objectURL;body.replaceChildren(frame);
+      }else{
+        const url=new URL(path,location.origin);url.searchParams.set("text","1");
+        const response=await window.fetch(url.pathname+url.search);
+        const data=await response.json();
+        if(!response.ok)throw Error(data.error||"原件无法打开。");
+        if(!dialog.isConnected)return;
+        const pre=document.createElement("pre");pre.textContent=data.text||"当前文件没有可提取的正文，可下载原件查看。";body.replaceChildren(pre);
+      }
+    }catch(error){if(dialog.isConnected)body.textContent=error.message;}
+  }
   const frameRequests=new WeakSet();
   function updateBrowserUI(){
     document.querySelectorAll(".workspace-rail>footer").forEach(el=>{

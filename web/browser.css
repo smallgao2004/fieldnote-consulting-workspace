@@ -21,3 +21,15 @@
 .storage-status{color:#407252!important;font-size:12px!important}
 
 .workspace-header>.browser-save-button{margin-left:auto;background:none;border:0;font:inherit;font-size:12px;color:#718074;cursor:pointer;padding:4px 0 4px 12px}
+
+.browser-source-reader{position:fixed;inset:22px;margin:auto;width:calc(100vw - 44px);height:calc(100dvh - 44px);max-width:1200px;max-height:none;box-sizing:border-box;padding:0;border:1px solid #dce3de;border-radius:14px;background:#fff;color:#303b33;box-shadow:0 20px 90px #17291e30}
+.browser-source-reader[open]{display:flex;flex-direction:column}
+.browser-source-reader::backdrop{background:#15201a55}
+.browser-source-reader>header{display:flex;align-items:center;gap:14px;padding:15px 20px;border-bottom:1px solid #e9edea}
+.browser-source-reader header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.browser-source-reader header button{border:0;background:#f1f6f3;border-radius:8px;padding:8px 11px;cursor:pointer;color:#3e5d4a;font:inherit;font-size:13px;white-space:nowrap}
+.source-reader-body{flex:1;min-height:0;overflow:auto;padding:24px 30px;font-size:14px;line-height:1.9}
+.source-reader-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.source-reader-body iframe{width:100%;height:100%;border:0}
+.source-reader-body:has(iframe){padding:0}
+@media(max-width:650px){.browser-source-reader{inset:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px)}.browser-source-reader>header{padding:10px;gap:7px;flex-wrap:wrap}.browser-source-reader header strong{order:-1;flex-basis:100%;font-size:12px}.source-reader-body{padding:14px 18px}}

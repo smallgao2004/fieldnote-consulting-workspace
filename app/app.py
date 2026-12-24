@@ -1167,6 +1167,8 @@ class Handler(BaseHTTPRequestHandler):
             requested = (project_dir / relative).resolve()
             if project_id not in PROJECTS or not requested.is_relative_to(project_dir) or not requested.is_file():
                 return self.json_reply({"error": "项目资料不存在。"}, 404)
+            if query.get("text")==["1"]:
+                return self.json_reply(dict(name=requested.name,path=relative.as_posix(),text=extract_document_text(requested,requested.read_bytes())))
             return self.file_reply(requested,requested.name if query.get("download") or requested.suffix.lower() in (".html",".htm",".xml") else None)
         if path.path == "/api/generated":
             project_id = query.get("project", [""])[0]
@@ -1327,8 +1329,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 return self.json_reply({"error": "配置格式无效。"}, 400)
             pid=payload.get("project_id")
-            if not isinstance(pid,str) or pid not in PROJECTS or pid==DEMO_ARCHIVE_ID or payload.get('role')!='consultant':
-                return self.json_reply({"error":"请从可编辑项目的顾问工作区配置。"},403)
+            if not isinstance(pid,str) or pid not in PROJECTS or payload.get('role')!='consultant':
+                return self.json_reply({"error":"请由当前项目的咨询顾问配置。" },403)
             try:
                 return self.json_reply(configure_model(payload))
             except ModelError as error:

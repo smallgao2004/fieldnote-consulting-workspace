@@ -205,3 +205,17 @@ main:has(.coach) .desk-main .board-tools{gap:3px}
 .tour-completed{color:#7c8b81;font-size:12px}
 .coach .tour-actions button:disabled{opacity:.5;cursor:default}
 @media(max-width:650px){.coach .tour-actions{flex-wrap:wrap;gap:6px}.coach .tour-actions button{font-size:12px}.desk-file-event{margin-block:10px 18px}}
+
+/* Keep workspace navigation quiet until a person expands it. */
+.desk-preview>header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.desk-preview>header>strong{flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.desk-main .desk-preview .preview-back{font-size:13px;color:#315e4c;background:#f1f6f3;padding:7px 10px;white-space:nowrap}
+.rail-destination [data-todo-badge]{margin-left:auto}
+.rail-destination>span:has([data-todo-badge]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1}
+.api-settings-dialog{max-height:calc(100dvh - 40px);overflow:auto}
+.api-settings-dialog #qa-settings>small{display:block;color:#738078;line-height:1.7;margin:0 0 10px}
+.api-settings-dialog .api-fields{display:grid;gap:13px}
+.api-settings-dialog .api-fields label{display:grid;gap:7px;font-size:13px}
+.api-settings-dialog .api-fields input{width:100%;box-sizing:border-box;border:1px solid #dce2de;border-radius:8px;padding:10px 12px;font:inherit}
+.api-settings-dialog .api-fields p{font-size:13px;line-height:1.7;color:#6d7870}
+@media(max-width:650px){.desk-preview>header{gap:5px}.desk-preview>header>strong{font-size:12px}.api-settings-dialog{max-height:calc(100dvh - 20px)}}
