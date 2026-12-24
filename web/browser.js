@@ -2,7 +2,7 @@
   "use strict";
   const nativeFetch=window.fetch.bind(window);
   const home=new URL("./",location.href);
-  const version="pages-20261224-1";
+  const version="pages-20261224-2";
   const waiting=new Map();
   let number=0,readyResolve,readyReject;
   const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject});
@@ -18,7 +18,7 @@
   const url=new URL("browser-worker.js?v="+version,home);
   let worker,port;
   try{
-    if("SharedWorker" in window){worker=new SharedWorker(url,{name:"fieldnote-pages-workspace-v1"});port=worker.port;port.start();}
+    if(typeof SharedWorker==="function"){worker=new SharedWorker(url,{name:"fieldnote-pages-workspace-v1"});port=worker.port;port.start();}
     else{worker=new Worker(url);port=worker;}
   }catch(e){fatal(String(e));return}
   worker.onerror=e=>fatal(e.message||"工作区运行环境未能启动");

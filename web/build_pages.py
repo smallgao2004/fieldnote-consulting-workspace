@@ -28,6 +28,20 @@ if not all((vendor/n).exists() for n in names):
         for m in archive.getmembers():
             if m.isfile() and m.name.split('/')[-1] in names:
                 (vendor/m.name.split('/')[-1]).write_bytes(archive.extractfile(m).read())
+# Compressed chunks allow parallel, cached downloads on slower GitHub connections.
+import gzip
+chunk_dir=vendor/'chunks'
+chunk_dir.mkdir(exist_ok=True)
+assets={}
+for name in ['pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip']:
+    packed=gzip.compress((vendor/name).read_bytes(),compresslevel=9,mtime=0)
+    chunks=[]
+    for start in range(0,len(packed),384000):
+        file=name+'.'+str(start//384000)+'.bin'
+        (chunk_dir/file).write_bytes(packed[start:start+384000])
+        chunks.append('runtime/chunks/'+file)
+    assets[name]=dict(chunks=chunks,size=len(packed))
+(OUT/'runtime-assets.json').write_text(json.dumps(assets),encoding='utf8')
 with zipfile.ZipFile(OUT/'workspace.zip','w',zipfile.ZIP_DEFLATED) as z:
     for p in APP.rglob('*'):
         rel=p.relative_to(APP)

@@ -6,7 +6,42 @@ const status=text=>broadcast({type:"status",text});
 const sync=()=>new Promise((resolve,reject)=>runtime.FS.syncfs(false,e=>e?reject(e):resolve()));
 async function initialize(){
   status("正在载入运行环境");
+  const networkFetch=self.fetch.bind(self);
+  const assets=await networkFetch("runtime-assets.json").then(r=>r.json());
+  const items=Object.entries(assets),work=[];
+  const buffers=new Map(items.map(([name,asset])=>[name,new Array(asset.chunks.length)]));
+  let received=0,total=items.reduce((n,[,a])=>n+a.size,0);
+  for(const [name,asset] of items)asset.chunks.forEach((url,i)=>work.push({name,url,i}));
+  let next=0;
+  async function download(){
+    while(next<work.length){
+      const {name,url,i}=work[next++];
+      let data;
+      for(let attempt=0;attempt<3;attempt++){
+        try{
+          const response=await networkFetch(url,{cache:"force-cache"});
+          if(!response.ok)throw Error("运行文件下载失败");
+          data=new Uint8Array(await response.arrayBuffer());break;
+        }catch(error){if(attempt===2)throw error}
+      }
+      buffers.get(name)[i]=data;received+=data.byteLength;
+      status("正在载入工作区 · "+Math.round(received/total*100)+"%");
+    }
+  }
+  await Promise.all([download(),download(),download(),download()]);
+  const binaries=new Map();
+  for(const [name] of items){
+    const stream=new Blob(buffers.get(name)).stream().pipeThrough(new DecompressionStream("gzip"));
+    binaries.set(name,await new Response(stream).arrayBuffer());
+  }
+  self.fetch=(url,options)=>{
+    const name=String(url instanceof Request?url.url:url).split("/").at(-1).split("?")[0];
+    if(binaries.has(name))return Promise.resolve(new Response(binaries.get(name).slice(0),{headers:{"Content-Type":name.endsWith(".wasm")?"application/wasm":"application/octet-stream"}}));
+    return networkFetch(url,options);
+  };
   importScripts("runtime/pyodide.js");
+  const engineURL=URL.createObjectURL(new Blob([binaries.get("pyodide.asm.js")],{type:"application/javascript"}));
+  importScripts(engineURL);URL.revokeObjectURL(engineURL);
   runtime=await loadPyodide({indexURL:new URL("runtime/",self.location.href).href,stdout:()=>{},stderr:s=>console.warn(s)});
   const fs=runtime.FS;
   fs.mkdirTree("/workspace");
