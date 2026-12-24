@@ -1,4 +1,5 @@
 let runtime,isReady=false,failure=null;
+const release=new URL(self.location.href).searchParams.get("v")||"pages-20261224-4";
 let queue=Promise.resolve();
 const ports=new Set();
 function broadcast(message){for(const p of ports)p.postMessage(message)}
@@ -7,7 +8,7 @@ const sync=()=>new Promise((resolve,reject)=>runtime.FS.syncfs(false,e=>e?reject
 async function initialize(){
   status("正在载入运行环境");
   const networkFetch=self.fetch.bind(self);
-  const assets=await networkFetch("runtime-assets.json").then(r=>r.json());
+  const assets=await networkFetch("runtime-assets.json?v="+release).then(r=>r.json());
   const items=Object.entries(assets),work=[];
   const buffers=new Map(items.map(([name,asset])=>[name,new Array(asset.chunks.length)]));
   let received=0,total=items.reduce((n,[,a])=>n+a.size,0);
@@ -19,7 +20,7 @@ async function initialize(){
       let data;
       for(let attempt=0;attempt<3;attempt++){
         try{
-          const response=await networkFetch(url,{cache:"force-cache"});
+          const response=await networkFetch(url+"?v="+release,{cache:"force-cache"});
           if(!response.ok)throw Error("运行文件下载失败");
           data=new Uint8Array(await response.arrayBuffer());break;
         }catch(error){if(attempt===2)throw error}
@@ -48,9 +49,9 @@ async function initialize(){
   fs.mount(fs.filesystems.IDBFS,{},"/workspace");
   await new Promise((resolve,reject)=>fs.syncfs(true,e=>e?reject(e):resolve()));
   status("正在准备项目工作区");
-  const code=await fetch("workspace.zip").then(r=>{if(!r.ok)throw Error("项目程序下载失败");return r.arrayBuffer()});
+  const code=await fetch("workspace.zip?v="+release).then(r=>{if(!r.ok)throw Error("项目程序下载失败");return r.arrayBuffer()});
   runtime.unpackArchive(code,"zip",{extractDir:"/"});
-  const adapter=await fetch("browser_adapter.py").then(r=>r.text());
+  const adapter=await fetch("browser_adapter.py?v="+release).then(r=>r.text());
   runtime.runPython(adapter);
   await sync();
   isReady=true;broadcast({type:"ready"});

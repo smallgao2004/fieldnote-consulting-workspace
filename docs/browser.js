@@ -2,7 +2,7 @@
   "use strict";
   const nativeFetch=window.fetch.bind(window);
   const home=new URL("./",location.href);
-  const version="pages-20261224-4";
+  const version=new URL(document.currentScript.src).searchParams.get("v")||"pages-20261224-4";
   let booted=false,progress="正在准备分析环境";
   const bootstrap=nativeFetch(new URL("bootstrap.json?v="+version,home)).then(r=>r.json());
   let cachedListing=null;
@@ -75,7 +75,7 @@
       else if(requested.pathname==="/api/project"&&requested.searchParams.get("id")==="demo-completed"){
         const role=requested.searchParams.get("role")||"consultant";
         if(["consultant","manager","committee"].includes(role)){
-          const response=await nativeFetch(new URL("bootstrap-"+role+".bin",home));
+          const response=await nativeFetch(new URL("bootstrap-"+role+".bin?v="+version,home));
           const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
           result=await new Response(stream).json();
         }

@@ -64,5 +64,8 @@ data=json.loads((HERE/'bootstrap.json').read_text(encoding='utf8'))
 (OUT/'bootstrap.json').write_text(json.dumps({k:v for k,v in data.items() if k!='report'},ensure_ascii=False,separators=(',',':')),encoding='utf8')
 for role,report in data['report'].items():
     (OUT/('bootstrap-'+role+'.bin')).write_bytes(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf8'),compresslevel=9,mtime=0))
+version=hashlib.sha256((OUT/'app.bundle.bin').read_bytes()+(OUT/'browser.js').read_bytes()+(OUT/'browser-worker.js').read_bytes()+(OUT/'workspace.zip').read_bytes()).hexdigest()[:12]
+index=OUT/'index.html'
+index.write_text(index.read_text(encoding='utf8').replace('src="browser.js"','src="browser.js?v='+version+'"'),encoding='utf8')
 (OUT/'.nojekyll').write_text('')
 print('Built',OUT)
