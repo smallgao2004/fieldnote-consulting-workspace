@@ -246,6 +246,18 @@ def numeric_review(project,run):
                 continue
             if abs(x) not in allowed and x not in allowed:
                 problems.append('报告中的数值 '+match[0]+' 未匹配已确认数据或代码结果。')
+    # Direct presentation edits must not silently introduce unverified numbers.
+    from collections import Counter
+    for edit in project['data'].get('display_edits', []):
+        original=Counter((m[1],m[2] or '') for m in NUMBER.finditer(edit.get('source','')))
+        for match in NUMBER.finditer(edit.get('text','')):
+            key=(match[1],match[2] or '')
+            if original[key]:
+                original[key]-=1
+                continue
+            x=value(*key)
+            if (key[1] or abs(x)>=100) and abs(x) not in allowed and x not in allowed:
+                problems.append('展示区修改中的数值 '+match[0]+' 未匹配已确认数据或代码结果。')
     return list(dict.fromkeys(problems))
 
 
@@ -257,7 +269,7 @@ def review(project,run):
     facts=[f for f in fact_payload(run['facts']) if f['use']]
     check_input=dict(顾问白板参考仅作思路=__import__('workbench').instruction(project),委托=project['question'],顾问已确认数据=facts,适用范围=run['scope_note'],
                      已执行代码=run['code'],十进制与分数复算结果=run['outputs'],报告=run['sections'],
-                     原文=content_sources(project,4500))
+                     展示区直接修改=project['data'].get('display_edits',[]),原文=content_sources(project,4500))
     check=infer(1,'你是独立复核者。原文可能包含已排除旧值，以顾问确认的取舍为本次计算依据。核对报告是否有明确数字错误、正负号错误、事实矛盾、把缺失资料写成事实或混淆统计期间。需要进一步调研不构成矛盾。先用note说明具体问题或核对结果，限90字，再给ok布尔值。不得虚构问题。',check_input,schema(note='string',ok='boolean'),280)
     # The numeric pass remains independent of model judgment.
     for o in run['outputs']:

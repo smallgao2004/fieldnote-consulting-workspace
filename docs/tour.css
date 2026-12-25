@@ -245,3 +245,28 @@ main:has(.coach) .desk-main .board-tools{gap:3px}
 @media(max-width:650px){.workspace-header:has(.overview-identity){flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.overview-identity{margin-left:auto;font-size:11px}}
 
 .collaboration-completion{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 24px;margin:0 0 23px;border:1px solid #deeadf;background:#f5faf4;border-radius:13px}.collaboration-completion small{font-size:11px;color:#82957e}.collaboration-completion h2{font-size:20px;font-weight:550;margin:8px 0;color:#38553b}.collaboration-completion p{font-size:12px;color:#7d9079;margin:0}.collaboration-completion button{flex:none}@media(max-width:650px){.collaboration-completion{flex-direction:column;align-items:flex-start;padding:18px}}
+
+/* Report edits stay in place; revision evidence belongs to its annotation. */
+.annotation-row{display:block!important}
+.annotation-row-heading{display:flex;align-items:center;gap:14px}
+.annotation-row-heading .annotation-locate{flex:1;min-width:0}
+.annotation-row-actions,.compact-comment-actions{display:flex;flex-wrap:wrap;gap:10px 18px}
+.annotation-row-actions{padding:8px 0 4px}
+.annotation-row-reply{font-size:13px;white-space:pre-wrap;line-height:1.8;color:#526057;margin:4px 0 12px}
+.annotation-row-reply small{display:block;color:#8c958f;margin-bottom:4px}
+.annotation-comparison{margin:12px 0 14px;clear:both}
+.annotation-change{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.annotation-change section{border:1px solid #e5e8e5;border-radius:8px;padding:12px 14px;background:#fafafa;min-width:0}
+.annotation-change section.after{background:#f3f8f3;border-color:#dbe8db}
+.annotation-change small{display:block;color:#89918b;font-size:11px;margin-bottom:6px}
+.annotation-change p{margin:0!important;font-size:13px!important;line-height:1.8!important;white-space:pre-wrap;overflow-wrap:anywhere;color:#35453b!important}
+.compact-inline:has(.annotation-comparison){max-width:none}
+.todo-completion{padding:14px 18px;border:1px solid #dce7de;border-radius:9px;color:#52705b;background:#f5f9f5;font-size:13px}
+.slide-text.is-editing span:hover{background:#eef5ee88;outline:1px dashed #73947d}
+.report-inline-editor{position:absolute;z-index:25;background:#fff;border:1px solid #93ad9b;border-radius:8px;padding:8px;box-shadow:0 6px 24px #26392a22;box-sizing:border-box}
+.report-inline-editor textarea{box-sizing:border-box;display:block;width:100%;padding:10px;border:0;resize:vertical;background:#fff;color:#1c2230;font:inherit;font-size:15px;line-height:1.7;max-height:380px}
+.report-inline-editor footer{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+.report-inline-editor footer span{margin-right:auto;color:#8a5541;font-size:12px}
+.report-inline-editor button{font-size:12px;padding:7px 12px}
+.discussion-new-divider{font-weight:600}
+@media(max-width:650px){.annotation-change{grid-template-columns:1fr}.report-inline-editor{max-width:calc(100% - 8px)}}

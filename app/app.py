@@ -497,6 +497,7 @@ def request_recipient(comment: dict) -> str | None:
 
 
 def public_comment(item: dict, role: str) -> dict:
+    item = __import__('report_edits').public_comment(item)
     return {key:value for key,value in item.items() if role=='consultant' or key not in ('ai_thread','ai_proposal')}
 
 
@@ -759,7 +760,8 @@ def make_response(role=None) -> dict:
         "data": final["data"] if final else DATA,
         "assessment": final["assessment"] if final else RESULT,
         "nodes": final["nodes"] if final else NODES,
-        "comments": [c for c in COMMENTS if "consultant" in (c["role"],request_recipient(c))],
+        "comments": [public_comment(c, role) for c in COMMENTS if "consultant" in (c["role"],request_recipient(c))],
+        "report_revision": __import__("report_edits").revision(project),
         "versions": VERSIONS,
         "text_overrides": TEXT_OVERRIDES,
         "submissions": {"process": active_project().get("consultant_process", []), "results": active_project().get("consultant_results", []), "generated": active_project().get("generated_files", [])},
@@ -1353,6 +1355,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pipeline":
             import project_pipeline
             return project_pipeline.handle(__import__(__name__),self,self.read_body())
+        if path == "/api/report-edit":
+            return __import__("report_edits").handle(__import__(__name__),self,self.read_body())
         if path == "/api/comment-ai":
             import annotation_ai
             return annotation_ai.handle(__import__(__name__),self,self.read_body())
@@ -2100,6 +2104,9 @@ class Handler(BaseHTTPRequestHandler):
                             "anchor": comment.get("anchor", ""), "section": comment.get("section", ""),
                             "selected_text": comment.get("selected_text", ""), "replacement_text": replacement,
                         })
+                if disposition == "modified" and replacement:
+                    comment["current_text"] = replacement
+                    comment["revision"] = dict(changes=[dict(before=comment.get("selected_text",""),after=replacement,title="批注选区")],method="顾问修改",at=now_text())
                 comment["messages"] = [*request_messages(comment), {"role": reply_role, "text": reply,
                                        "created_at": now_text(), "files": attachments,
                                        "replacement_text": replacement if disposition == "modified" else ""}]

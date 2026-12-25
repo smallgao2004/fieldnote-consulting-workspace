@@ -572,6 +572,13 @@ def build_package_from_shell(slides: list[list[str]], destination: Path, templat
 
 def build_pptx(data: dict, result: dict, destination: Path, blank: bool = False, template_path: Path | None = None) -> None:
     slides = report_image_slides(data,result) if data.get("domain")=="general" or data.get("model") else make_slides(data, result, blank) if blank or template_path else report_image_slides(data, result)
+    # Carry page-local direct edits into the editable PowerPoint output.
+    from xml.sax.saxutils import escape
+    for edit in data.get('display_edits', []):
+        page = edit.get('page', -1)
+        if 0 <= page < len(slides) and edit.get('source'):
+            slides[page] = [shape.replace(escape(edit['source']), escape(edit['text']))
+                            for shape in slides[page]]
     build_package_from_shell(slides, destination, template_path)
 
 

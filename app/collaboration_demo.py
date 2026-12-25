@@ -115,11 +115,13 @@ def apply_proposal(app,p,c):
         note='预设措辞改稿示范：原件、确认数据和计算保持一致，数字与业务规则检查通过。本步未调用实时 AI 独立复核。')
     if p.get('manager_review'):
         p['manager_review'].update(status='returned',note='顾问按批注修订中，须重新提交审阅。')
+    before=deepcopy(p['data'].get('report_sections',[]))
     pipeline.commit(app,p,run)
     c=next(x for x in p['comments'] if x['id']==c['id'])
     c['ai_proposal'].update(status='applied',result='预设改稿已应用，代码与规则校验通过。请重新提交给项目经理。')
     reply='已明确验证对象为车型增量与财务口径，计算输入与结果不变。请查看重新送审的报告。'
     c.setdefault('messages',[]).append(dict(role='consultant',text=reply,created_at=app.now_text()))
+    __import__('report_edits').record(app,p,c,before,p['data'].get('report_sections',[]),proposal.get('replacement',''))
     c.update(reply=reply,disposition='reply',resolved=False)
     annotation_ai.save(app,p)
     return annotation_ai.public(app,p,c)

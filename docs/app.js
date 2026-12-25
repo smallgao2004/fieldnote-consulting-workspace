@@ -726,10 +726,20 @@
     if(s.role==="consultant")return !s.final_report.exported_at?'<button class="button-primary" data-action="final-export">生成交付文件</button>':!s.final_report.sent_at?'<button class="button-primary" data-action="final-send">交付项目</button>':route("files","查看签收进度","button-secondary");
     return needsFinalReceipt()?'<button class="button-primary" data-action="final-ack">确认收到交付</button>':route("files","查看交付文件","button-secondary");
   }
+  function annotationComparison(comment){
+    const changes=comment.revision?.changes||[];
+    if(!changes.length)return '';
+    return '<div class="annotation-comparison" aria-label="批注修改前后对照">'+changes.map(change=>
+      '<div class="annotation-change"><section class="before"><small>修改前</small><p>'+esc(change.before)+'</p></section><section class="after"><small>修改后</small><p>'+esc(change.after)+'</p></section></div>').join('')+'</div>';
+  }
   function annotationRow(comment){
     const closed=comment.confirmed_at||comment.resolved;
-    return '<div class="annotation-row" data-comment-row="'+esc(comment.id)+'"><button type="button" class="annotation-locate" data-locate-comment="'+esc(comment.id)+'"><span>'+esc(comment.text)+'</span><small>'+esc(roles[comment.role]?.[0]||'批注')+' · '+esc(closed?'已完成':comment.reply?'已回复':'待处理')+'</small><i aria-hidden="true">↗</i></button>'+
-      (s.role==='consultant'&&!closed?'<button type="button" class="annotation-ai-button" data-comment-ai="'+esc(comment.id)+'">交给 AI</button>':'')+'</div>';
+    return '<article class="annotation-row" data-comment-row="'+esc(comment.id)+'"><div class="annotation-row-heading"><button type="button" class="annotation-locate" data-locate-comment="'+esc(comment.id)+'"><span>'+esc(comment.text)+'</span><small>'+esc(roles[comment.role]?.[0]||'批注')+' · '+esc(closed?'已完成':comment.reply?'已回复 · 待提出者确认':'待处理')+'</small><i aria-hidden="true">↗</i></button>'+
+      (s.role==='consultant'&&!closed?'<button type="button" class="annotation-ai-button" data-comment-ai="'+esc(comment.id)+'">交给 AI</button>':'')+'</div>'+
+      (comment.reply?'<p class="annotation-row-reply"><small>顾问回复</small>'+esc(comment.reply)+'</p>':'')+annotationComparison(comment)+
+      '<div class="annotation-row-actions"><button type="button" class="text-button" data-locate-comment="'+esc(comment.id)+'">回到原文</button>'+
+      (comment.revision?'<button type="button" class="text-button" data-comment-original="'+esc(comment.id)+'">查看修改前原稿</button>':'')+
+      (comment.role===s.role&&!closed?'<button type="button" class="text-button" data-confirm-request="'+esc(comment.id)+'">结束批注</button>':'')+'</div></article>';
   }
   function annotationList(){
     const all=s.comments.filter(c=>[c.role,requestRecipient(c)||'consultant'].includes(s.role));
@@ -1057,10 +1067,10 @@
     ['consultant','annotations','向 AI 说明怎么改','修改要求已填好，但尚未发送。请亲自点击发送，再查看建议；可以继续补充要求。','打开批注处理对话'],
     ['consultant','annotations','查看建议并应用修改','先检查建议文字，再点击“应用到报告并校验”。预设演练只改措辞，数据和计算不变。','查看并应用修改'],
     ['consultant','report','顾问重新提交报告','改稿已保存成新版本。请点击“重新提交给项目经理”，经理才能看到这一版。','找到重新送审按钮'],
-    ['manager','report','经理核对修改并结束批注','查看前后对照和新报告，点击原位编号，再由批注提出者点击“结束批注”。已回复的事项已从提醒数量中减去。','打开这条批注'],
+    ['manager','report','经理核对修改并结束批注','在批注下核对修改前后，点击“回到原文”定位，再由提出者点击“结束批注”。已回复事项不再计入提醒。','打开这条批注'],
     ['manager','chat','结束本次沟通','对话和双方回复仍然保留。点击“结束沟通”，它会移入可收起的“已完成”。','找到结束沟通'],
     ['manager','overview','确认修改后的报告','审阅说明已准备好。核对后请点击“批准并提供给委员会”，完成这一轮改稿流转。','找到批准按钮'],
-    ['consultant','report','沟通和修改体验完成','这一轮沟通、原文批注、顾问回复、修改、重新送审和确认均有记录。项目还可以继续进入委员会与交付阶段。','结束本次体验']
+    ['consultant','overview','沟通和修改体验完成','这一轮沟通、原文批注、顾问回复、修改、重新送审和确认均有记录。项目还可以继续进入委员会与交付阶段。','结束本次体验']
   ];
   const collaborationKey=id=>'fieldnote-collaboration-tour:'+id;
   const activeCollaboration=()=>collaborationGuide?.id===s.project?.id&&!!s.project?.collaboration_demo;
@@ -1108,6 +1118,7 @@
   function collaborationPrefill(){
     if(!activeCollaboration()||(collaborationGuide.paused&&!collaborationGuide.finished)||!collaborationStatus)return;
     const n=collaborationGuide.step,v=collaborationStatus;
+    if(s.role!==collaborationSteps[n][0])return;
     const set=(selector,value)=>{const input=root.querySelector(selector);if(input&&!input.value){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}};
     if(n===0){
       set('#qa-create [name=title]',v.chat_title);
@@ -1120,20 +1131,15 @@
       if(send){send.disabled=true;send.textContent='此步已发送';}
     }
     if((n===1||n===2)&&v.frontier<=n){
+      const input=root.querySelector('#qa-question'),send=root.querySelector('#project-qa-form .button-primary');
+      if(input){input.readOnly=false;const wrong=n===1?v.reply:v.message;if(input.value===wrong){input.value='';const chat=currentChat();if(chat)qaDrafts.delete(qaDraftKey(chat));}}
+      if(send){send.disabled=false;send.textContent='发送 ↑';}
       set('#qa-question',n===1?v.message:v.reply);
       const mode=root.querySelector('#project-qa-form [name=mode]');if(mode)mode.value='message';
     }
     if(n===10)set('#manager-review [name=note]','原文修改与批注已核对，计算输入和结果保留，同意将修订稿提供给委员会。');
-    if(n===11&&!root.querySelector('[data-collaboration-completion]')){
-      root.querySelector('#result-content')?.insertAdjacentHTML('afterbegin',
-        '<section class="collaboration-completion" data-collaboration-completion><div><small>这一轮改稿已完成</small><h2>意见有去处，修改有记录</h2><p>沟通已归档 · 批注已结束 · 修订稿已批准</p></div>'+route('journey','查看全过程记录','button-secondary')+'</section>');
-    }
-    if(n===8&&!root.querySelector('[data-collaboration-compare]')){
-      const before=v.initial_sections?.[1]?.body,after=v.current_sections?.[1]?.body;
-      if(before&&after&&before!==after)root.querySelector('#result-content,#content-body')?.insertAdjacentHTML('afterbegin',
-        '<details class="collaboration-compare" data-collaboration-compare open><summary>这次修改了什么</summary><div><section><small>修改前</small><p>'+esc(before)+'</p></section><section><small>修改后</small><p>'+esc(after)+'</p></section></div><p>仅调整成立条件的说明；销量、投入、单辆贡献与代码计算结果保持不变。</p></details>');
-    }
   }
+
   function collaborationModal(){
     const panel=document.querySelector('#comment-ai-panel');if(!panel||!activeCollaboration()||collaborationGuide.paused||!collaborationStatus)return;
     const n=collaborationGuide.step;
@@ -1157,7 +1163,7 @@
     if(!activeCollaboration())return;
     await refreshCollaboration();
     if(view==='chat'){
-      await goWorkspace('chat');await refreshQuestions();
+      if(!qaOpen)await openQuestions(collaborationStatus.chat_id);else await refreshQuestions();
       if(collaborationStatus.chat_id){qaChatId=collaborationStatus.chat_id;composeOpen=false;}
       else if(g.step===0){composeOpen=true;qaCreating=true;}
       renderQuestionContent();
@@ -1507,7 +1513,7 @@
     const report=shownReport();
     const sales=s.role==="consultant"&&resultTab==="images"?liveSalesForm(true):"";
     root.innerHTML=workspaceRail("project")+'<main class="create-workspace result-workspace">'+projectHeader(sales)+
-      '<div class="result-wrap">'+(annotationOrigin?'<div class="origin-banner"><span>批注原文 · '+esc(annotationOriginLabel)+'</span>'+route("report","返回当前报告")+(s.role==="consultant"&&!s.final_report?route("edit","修改当前报告"):"")+'</div>':"")+'<section class="result-content" id="result-content"></section><section class="result-exports"></section></div></main>';
+      '<div class="result-wrap">'+(annotationOrigin?'<div class="origin-banner"><span>'+(annotationOriginLabel.startsWith('批注修改预览')?'':'批注原文 · ')+esc(annotationOriginLabel)+'</span>'+route("report","返回当前报告")+(s.role==="consultant"&&!s.final_report?route("edit","修改当前报告"):"")+'</div>':"")+'<section class="result-content" id="result-content"></section><section class="result-exports"></section></div></main>';
     renderBaseContent();
   }
 
@@ -1531,7 +1537,7 @@
     else if(resultTab==="todo")html=consultantTodo();
     else if(resultTab==="project-work")html=consultantProjectWork();
     else if(resultTab==="images"&&s.project.guided_from_zero&&s.pipeline?.status!=="verified"&&!s.final_report&&!s.manager_review)html=pageHeading("报告尚未生成","先在工作台逐步处理资料，再核验输入、运行代码与复核。")+route("desk","回到工作台","button-primary");
-    else if(resultTab==="images")html=(s.role==="consultant"&&!s.final_report?'<div class="report-workbar"><div><h1>展示区</h1><p>选中文字批注后，回工作区处理。</p></div><div><button class="button-secondary" data-workspace-view="desk">返回工作区</button><button class="button-secondary" data-workspace-view="edit">编辑报告</button><button class="button-secondary" data-workspace-view="data">核对数据</button>'+sendForReviewButton()+'</div></div>':'')+
+    else if(resultTab==="images")html=(s.role==="consultant"&&!s.final_report?'<div class="report-workbar"><div><h1>展示区</h1><p>选中文字可批注；双击文字可直接修改。</p></div><div><button class="button-secondary" data-workspace-view="desk">返回工作区</button><button class="button-secondary" data-action="toggle-report-edit" aria-pressed="'+(reportEditing?'true':'false')+'" '+(canEditReport()?'':'disabled')+'>'+(reportEditing?'结束修改':'直接修改')+'</button><button class="button-secondary" data-workspace-view="data">核对数据</button>'+sendForReviewButton()+'</div></div>':'')+
       (report.assessment||general?reportImageViewer():artifactGroup(s.submissions?.results,"汇报结果","result"));
     else if(resultTab==="reasoning")html=pageHeading("推导过程","查看上游输入、执行公式与结论之间的关系。")+baseReasoning(report.nodes||s.nodes);
     else if(resultTab==="graph")html=pageHeading("资料关系图","选中一个节点，查看它采用了哪些依据、影响了哪些结果。")+sourceGraph();
@@ -1625,13 +1631,13 @@
   function discussionGroupOpen(status){return localStorage.getItem('fieldnote-discussion-group:'+s.project.id+':'+s.role+':'+status)!=='closed'&&(status==='active'||localStorage.getItem('fieldnote-discussion-group:'+s.project.id+':'+s.role+':'+status)==='open');}
   function renderQuestionContent(){
     const content=root.querySelector('#qa-workspace');if(!content)return;
-    if(!qaChatId&&!composeOpen&&qaChats.length)qaChatId=(qaChats.find(c=>!c.completed_at)||qaChats[0]).id;
+    if(!qaChatId&&!composeOpen&&qaChats.length)qaChatId=(qaChats.find(c=>questionUnread(c)&&!c.completed_at)||qaChats.find(c=>questionUnread(c))||qaChats.find(c=>!c.completed_at)||qaChats[0]).id;
     const chat=currentChat(),busy=chat&&qaPending.has(chat.id);
     if(chat&&!composeOpen){
       const key=qaDraftKey(chat);
       if(qaHighlightedKey!==key){qaHighlightedKey=key;qaHighlightIndices=new Set();}
       chat.messages.forEach((m,i)=>{if(questionUnread(chat,i))qaHighlightIndices.add(i);});
-      if(qaOpen&&!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open],.scrim'))markThread(chat);
+
     }
     const people=items=>items.map(k=>roles[k][0]).join('、');
     const listItem=c=>'<button type="button" class="discussion-item '+(c.id===qaChatId&&!composeOpen?'current':'')+'" data-qa-chat="'+esc(c.id)+'"><strong>'+esc(c.title)+(questionUnread(c)?'<i aria-label="新消息"></i>':'')+'</strong><small>'+esc(c.mode==='message'?'参与者留言':'问项目助手')+' · '+esc(people(c.participants))+'</small></button>';
@@ -1650,6 +1656,12 @@
     renderInboxBadge();collaborationPrefill();
     const highlight=content.querySelector('.discussion-new-divider');
     if(highlight)highlight.scrollIntoView({block:'nearest'});
+    const paintedKey=chat?qaDraftKey(chat):null;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(chat&&qaOpen&&!composeOpen&&qaHighlightedKey===paintedKey&&!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open],.scrim')){
+        markThread(chat);renderInboxBadge();
+      }
+    }));
   }
 
   function apiFields(model={}){
@@ -1858,7 +1870,7 @@
       if(info.proposal?.status==='applied'){
         const response=await api('/api/project?'+new URLSearchParams({id:pid,role:'consultant'}));
         if(s.project?.id===pid&&s.role==='consultant'){
-          Object.assign(s,response);if(s.page==='base')renderBaseContent();renderInboxBadge();
+          Object.assign(s,response);annotationOrigin=null;openCommentId=id;if(s.page==='base'){resultTab='images';render();}renderInboxBadge();
         }
       }
     }
@@ -1953,14 +1965,14 @@
     panel.addEventListener("agent-update",()=>refresh().catch(error));
   }
   function openQuestions(chatId=null) {
-    if(qaOpen){if(chatId){qaChatId=chatId;composeOpen=false;qaHighlightedKey='';}renderQuestionContent();return;}
+    if(qaOpen){if(chatId&&qaChatId!==chatId){qaChatId=chatId;composeOpen=false;qaHighlightedKey='';}renderQuestionContent();return refreshQuestions();}
     qaChats=[];
     qaChatId=chatId;
     qaModel=null;
     qaOpen=true;msgOpen=true;qaHighlightedKey='';qaHighlightIndices=new Set();
     render();
     window.scrollTo(0,0);
-    void refreshQuestions().catch(error=>toast(error.message,true));
+    return refreshQuestions().catch(error=>toast(error.message,true));
   }
 
   function closeQuestions() {
@@ -2090,8 +2102,8 @@
   function compactInlineComment(item){
     const owner=item.role===s.role,closed=item.resolved||item.confirmed_at;
     return '<aside class="inline-comment compact-inline" data-inline-comment="'+esc(item.id)+'"><header><small>'+esc(roles[item.role]?.[0]||'批注')+'</small><button type="button" class="text-button" data-action="close-inline-comment" aria-label="收起批注">×</button></header><p>'+esc(item.text)+'</p>'+
-      (item.reply?'<p class="compact-reply"><small>回复</small>'+esc(item.reply)+'</p>':'')+
-      '<div class="compact-comment-actions">'+(s.role==='consultant'&&!closed?'<button type="button" data-comment-ai="'+esc(item.id)+'">交给 AI 处理</button>':'')+
+      (item.reply?'<p class="compact-reply"><small>回复</small>'+esc(item.reply)+'</p>':'')+annotationComparison(item)+
+      '<div class="compact-comment-actions"><button type="button" data-locate-comment="'+esc(item.id)+'">回到原文</button>'+(item.revision?'<button type="button" data-comment-original="'+esc(item.id)+'">修改前原稿</button>':'')+(s.role==='consultant'&&!closed?'<button type="button" data-comment-ai="'+esc(item.id)+'">交给 AI 处理</button>':'')+
       (!closed?'<button type="button" data-comment-reply="'+esc(item.id)+'">回复</button>':'')+
       (owner&&!closed?'<button type="button" data-confirm-request="'+esc(item.id)+'">结束批注</button>':'')+'</div></aside>';
   }
@@ -2099,7 +2111,7 @@
     root.querySelectorAll('.inline-comment').forEach(el=>el.remove());
     root.querySelector('.comment-origin')?.classList.remove('comment-origin');
     const item=s.comments.find(comment=>comment.id===openCommentId);
-    if(!item||item.confirmed_at||item.resolved)return;
+    if(!item)return;
     const layer=root.querySelector('#slide-text');
     const target=[...root.querySelectorAll('[data-node="'+CSS.escape(item.target_id)+'"]')]
       .find(el=>!el.closest('nav,button')&&item.selected_text&&el.textContent.includes(item.selected_text));
@@ -2147,14 +2159,36 @@
     const container=root.querySelector('#result-content,.desk-body,#qa-workspace,#content-body');
     locateCommentText(comment,container||root);showInlineComment();return true;
   }
-  async function openInlineComment(id) {
+  async function openInlineComment(id,originalSnapshot=false) {
     const selected=s.comments.find(c=>c.id===id);if(!selected)return;
     if(activeCollaboration()&&collaborationGuide.step===4&&collaborationStatus?.comment_id===id){
       await api('/api/collaboration-demo','POST',{action:'viewed'});await refreshCollaboration();
     }
     if(await openContextComment(selected))return;
-    const origin=await api("/api/comment-origin?"+new URLSearchParams({project:s.project.id,role:s.role,comment:id}));
-    annotationOrigin=origin.report;annotationOriginLabel=origin.label;
+    annotationOrigin=null;
+    if(originalSnapshot){
+      const origin=await api("/api/comment-origin?"+new URLSearchParams({project:s.project.id,role:s.role,comment:id}));
+      annotationOrigin=origin.report;annotationOriginLabel=origin.label;
+      if(!annotationOrigin)toast('这条早期批注没有保存原稿快照。');
+    }else if(s.role!=='consultant'&&selected.revision){
+      // A replied annotation may precede formal resubmission. Preview only its
+      // published changes; never expose the consultant's unrelated draft.
+      const preview=structuredClone(shownReport());let changed=false;
+      for(const change of selected.revision.changes||[]){
+        const section=preview.data?.report_sections?.[change.section];
+        if(section&&change.field&&section[change.field]===change.before){section[change.field]=change.after;changed=true;}
+        if(preview.assessment){
+          for(const field of ['recommendation','condition'])if(preview.assessment[field]?.includes(change.before)&&change.before){
+            preview.assessment[field]=preview.assessment[field].replace(change.before,change.after);changed=true;
+          }
+        }
+        if(selected.display_anchor){
+          preview.data.display_edits=(preview.data.display_edits||[]).filter(e=>e.page!==selected.display_anchor.page||e.key!==selected.display_anchor.key);
+          preview.data.display_edits.push({page:selected.display_anchor.page,key:selected.display_anchor.key,source:change.before,text:change.after});changed=true;
+        }
+      }
+      if(changed){annotationOrigin=preview;annotationOriginLabel='批注修改预览 · 正式送审状态见审阅与批准';}
+    }
     closeQuestions();s.page="base";s.historyVersion=null;
     const original=["images","graph","sources","reasoning"].includes(selected.section)?selected.section:selected.workspace_view==='overview'?"images":"reasoning";
     resultTab=original;openCommentId=id;s.activeNode=original==="images"?"":selected.target_id;
@@ -2185,24 +2219,38 @@
     for(const c of s.comments){
       if(c.resolved||c.confirmed_at||!c.selected_text||c.report_page!=null&&c.report_page!==imageIndex||c.recipient&&!c.span)continue;
       if(s.historyVersion&&c.version_id&&c.version_id!==s.historyVersion.id)continue;
-      const q=norm(c.selected_text);
+      const original=annotationOrigin&&!annotationOriginLabel.startsWith('批注修改预览');
+      const quote=original?c.selected_text:c.current_text||c.selected_text;
+      const q=norm(quote);
       if(!q)continue;
       const range=document.createRange();
       let valid=false;
-      if(c.span){
+      if(c.span&&quote===c.selected_text){
         const [a,i,b,j]=c.span;
-        if(lines[a]&&lines[b]&&i<=lines[a].textContent.length&&j<=lines[b].textContent.length){
+        if(lines[a]?.firstChild&&lines[b]?.firstChild&&i<=lines[a].textContent.length&&j<=lines[b].textContent.length){
           range.setStart(lines[a].firstChild,i);range.setEnd(lines[b].firstChild,j);
           valid=norm(range.toString())===q;
         }
       }
       if(!valid){
-        const matches=lines.filter(l=>l.textContent.includes(c.selected_text));
-        const line=matches.find(l=>l.dataset.node===c.target_id)||(matches.length===1&&c.report_page===imageIndex?matches[0]:null);
-        if(!line)continue;
-        const i=line.textContent.indexOf(c.selected_text);
-        range.setStart(line.firstChild,i);range.setEnd(line.firstChild,i+c.selected_text.length);
+        // A selection may wrap differently after an edit. Search across fragments,
+        // retaining a map back to DOM text offsets.
+        let joined='',positions=[];
+        lines.forEach(line=>{for(let j=0;j<line.textContent.length;j++){
+          const ch=line.textContent[j];if(/\s/.test(ch))continue;
+          joined+=ch;positions.push([line,j]);
+        }});
+        const at=joined.indexOf(q);
+        if(at>=0){
+          const [a,i]=positions[at],[b,j]=positions[at+q.length-1];
+          range.setStart(a.firstChild,i);range.setEnd(b.firstChild,j+1);valid=true;
+        }
       }
+      if(!valid&&!original&&c.display_anchor?.page===imageIndex){
+        const anchored=lines.filter(l=>l.dataset.editKey===c.display_anchor.key);
+        if(anchored.length){range.setStart(anchored[0].firstChild,0);range.setEnd(anchored.at(-1).firstChild,anchored.at(-1).textContent.length);valid=true;}
+      }
+      if(!valid)continue;
       const rects=[...range.getClientRects()].filter(r=>r.width>0);
       if(!rects.length)continue;
       const done=c.resolved||c.confirmed_at;
@@ -2229,6 +2277,38 @@
     if(!layer.observed){layer.observed=true;const ro=new ResizeObserver(()=>layer.isConnected?drawPins():ro.disconnect());ro.observe(layer);}
   }
 
+  let reportEditing=false;
+  function canEditReport(){return s.role==='consultant'&&!s.final_report&&!s.historyVersion&&!annotationOrigin;}
+  function displayText(report,page,key,source){
+    return report.data?.display_edits?.find(e=>e.page===page&&e.key===key&&e.source===source)?.text??source;
+  }
+  function openReportEditor(span,fragments){
+    if(!canEditReport()||root.querySelector('.report-inline-editor'))return;
+    const fragment=fragments.find(f=>f.key===span.dataset.editKey);if(!fragment)return;
+    const layer=span.parentElement,stage=layer.parentElement,pid=s.project.id,page=imageIndex,revision=s.report_revision;
+    const parts=[...layer.children].filter(el=>el.dataset.editKey===fragment.key);
+    const first=parts[0].getBoundingClientRect(),last=parts.at(-1).getBoundingClientRect(),bounds=stage.getBoundingClientRect();
+    const editor=document.createElement('form');editor.className='report-inline-editor';
+    const left=Math.max(0,Math.min(first.left-bounds.left,bounds.width-180));
+    Object.assign(editor.style,{left:left+'px',top:Math.max(0,first.top-bounds.top-8)+'px',width:Math.min(bounds.width-left-8,Math.max(320,bounds.width-left-20))+'px'});
+    editor.innerHTML='<textarea aria-label="直接修改报告文字" required maxlength="5000"></textarea><footer><span role="status"></span><button type="button" class="button-secondary" data-cancel>取消</button><button class="button-primary">保存修改</button></footer>';
+    const input=editor.querySelector('textarea'),notice=editor.querySelector('[role=status]'),save=editor.querySelector('.button-primary');
+    input.value=fragment.value;input.style.minHeight=Math.max(64,last.bottom-first.top+22)+'px';
+    editor.querySelector('[data-cancel]').onclick=()=>editor.remove();
+    editor.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();editor.remove();}else if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();editor.requestSubmit();}};
+    editor.onsubmit=async e=>{
+      e.preventDefault();if(save.disabled)return;
+      save.disabled=true;notice.textContent='正在保存…';
+      try{
+        const response=await api('/api/report-edit','POST',{project_id:pid,role:'consultant',revision,page,key:fragment.key,source:fragment.source,text:input.value,node:fragment.node});
+        if(s.project?.id===pid&&s.role==='consultant'){
+          Object.assign(s,response);annotationOrigin=null;renderBaseContent();renderInboxBadge();
+        }
+        editor.remove();toast('修改已保存');
+      }catch(error){notice.textContent=error.message;save.disabled=false;}
+    };
+    stage.append(editor);getSelection()?.removeAllRanges();input.focus();input.setSelectionRange(0,input.value.length);
+  }
   function reportImageViewer() {
     slideTitles=generalProject(shownReport())?(shownReport().data.report_sections||[]).map(s=>s.title):["预算建议与成立条件","市场证据与统计口径","销量试算与盈亏平衡","立项前需要核实的问题"];
     return '<div class="report-page-toolbar">'+disclosure("toggle-page-nav","报告目录",pagesCollapsed,"report-page-navigation")+
@@ -2244,9 +2324,12 @@
     const {url,description,fragments}=drawReportImage(imageIndex,report);
     picture.src=url;
     picture.alt=description;
-    document.querySelector("#slide-text").innerHTML=fragments.map(({text,x,y,size,width,weight,node})=>
-      '<span data-node="'+esc(node)+'" style="left:'+x/14.4+'%;top:'+(y-size*.84)/8.1+'%;font-size:'+size/14.4+'cqw;font-weight:'+weight+';width:'+Math.max(width,4)/14.4+'%">'+esc(text)+'</span>'
+    const layer=document.querySelector('#slide-text');layer.classList.toggle('is-editing',reportEditing&&canEditReport());
+    layer.innerHTML=fragments.map(({text,x,y,size,width,weight,node,key})=>
+      '<span data-edit-key="'+esc(key)+'" data-node="'+esc(node)+'" style="left:'+x/14.4+'%;top:'+(y-size*.84)/8.1+'%;font-size:'+size/14.4+'cqw;font-weight:'+weight+';width:'+Math.max(width,4)/14.4+'%">'+esc(text)+'</span>'
     ).join("");
+    layer.ondblclick=event=>{const span=event.target.closest('[data-edit-key]');if(span&&canEditReport()){event.preventDefault();removeSelectionButton();openReportEditor(span,fragments);}};
+    layer.onclick=event=>{const span=event.target.closest('[data-edit-key]');if(span&&reportEditing&&canEditReport()){event.preventDefault();openReportEditor(span,fragments);}};
     drawPins();
     const caption=(imageIndex+1)+" / "+slideTitles.length+"　"+title;
     document.querySelector("#image-title").textContent=caption;
@@ -2273,20 +2356,22 @@
     const notes=[];
     const fragments=[];
     const elements=[];
+    let blockNumber=0;
     function box(x,y,w,h,color) {
       ctx.fillStyle=color;
       ctx.fillRect(x,y,w,h);
       if(exportLayout) elements.push({kind:"box",x,y,w,h,color:color==="#fff"?"#ffffff":color});
     }
     function write(value,x,y,{size=25,weight=450,color="#1c2230",width=1240,lines=2,node="slide"+(index+1)}={}) {
-      const valueText=String(value);
+      const source=String(value),key='block-'+blockNumber++;
+      const valueText=displayText(report,index,key,source);
       ctx.font=weight+" "+size+'px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.fillStyle=color;
       function line(text) {
         ctx.fillText(text,x,y);
         if(!text) return;
         const metrics=ctx.measureText(text);
-        fragments.push({text,x,y,size,width:metrics.width,weight,node});
+        fragments.push({text,x,y,size,width:metrics.width,weight,node,key,source,value:valueText});
         if(exportLayout){
           const top=y-(metrics.fontBoundingBoxAscent||size);
           elements.push({kind:"text",text,x,y:top,w:Math.min(canvas.width-x,metrics.width+8),
@@ -2653,7 +2738,7 @@
     const recipientReply=s.role===recipient&&!owner&&!closed?replyForm(comment,messages.length?"继续回复":"回复发起人"):"";
     const subject={reminder:"进度提醒",idea:"新想法",materials:"索取资料",forward:"转发消息"}[comment.request_kind]||(comment.request_materials?"索取资料":comment.selected_text?"选区批注":"问题");
     return '<article class="comment-card'+(unread?' request-unread':'')+'" data-request-id="'+id+'" id="'+id+'"><header><span>'+esc(roles[comment.role][0])+' → '+esc(roles[recipient][0])+' · '+esc(subject)+'</span><span class="comment-state">'+(closed?"已解决":waiting?(owner?"待你确认":"待对方确认"):(s.role===recipient?"待你回复":"待对方回复"))+'</span>'+(unread?'<button class="request-new-label text-button" type="button" aria-label="将该消息标为已读">'+(incomingRevision(comment)>0?"有新回复":"未读")+'</button>':'')+'</header>'+
-      (comment.selected_text?'<blockquote>'+esc(comment.selected_text)+'</blockquote>':'')+(comment.text?'<p class="comment-body">'+esc(comment.text)+'</p>':'')+forwarded+(!closed?forwardButton(comment):"")+(comment.selected_text?'<button type="button" class="origin-link" data-locate-comment="'+id+'">查看批注原文 ↗</button>':"")+history+ownerReply+recipientReply+'</article>';
+      (comment.selected_text?'<blockquote>'+esc(comment.selected_text)+'</blockquote>':'')+(comment.text?'<p class="comment-body">'+esc(comment.text)+'</p>':'')+forwarded+(!closed?forwardButton(comment):"")+(comment.selected_text?'<button type="button" class="origin-link" data-locate-comment="'+id+'">查看批注原文 ↗</button>':"")+history+(comment.selected_text?annotationComparison(comment):"")+ownerReply+recipientReply+'</article>';
   }
 
   function replyForm(comment,label="回复提交人") {
@@ -2713,7 +2798,8 @@
     const nextStep=s.final_report?.completed_at?"":nextPanel(true);
     const unread=qaInboxContext===s.project.id+":"+s.role?qaChats.filter(c=>!c.completed_at&&questionUnread(c)):[];
     const chatTasks=unread.map(c=>'<article class="todo-discussion"><div><small>项目沟通 · 新消息</small><strong>'+esc(c.title)+'</strong></div><button class="button-secondary" data-todo-chat="'+esc(c.id)+'">查看消息</button></article>').join("");
-    return nextStep+notice+'<section class="workbench-header"><div><strong>'+esc(status)+'</strong><p>'+esc(next)+'</p></div><div class="review-links">'+action+share+'</div></section>'+projectReturnNote()+
+    const completion=activeCollaboration()&&collaborationStatus?.finished?'<p class="todo-completion">沟通和修改体验已完成 · 沟通、批注与审阅记录已保留。</p>':'';
+    return completion+nextStep+notice+'<section class="workbench-header"><div><strong>'+esc(status)+'</strong><p>'+esc(next)+'</p></div><div class="review-links">'+action+share+'</div></section>'+projectReturnNote()+
       panel("我的待办",(pending.length+unread.length)+" 项 · 批注处理与未读消息",cards(pending)+chatTasks||'<p class="empty-note">暂无待办事项。</p>')+
       (waiting.length?'<details class="consultant-history"><summary>等待对方处理 · '+waiting.length+'</summary>'+cards(waiting)+'</details>':'')+
       (done.length?'<details class="consultant-history"><summary>已完成批注 · '+done.length+'</summary>'+cards(done)+'</details>':'');
@@ -3042,7 +3128,7 @@
   }
 
   function selectionMouseup() {
-    if(!s.project||document.querySelector(".annotation-dialog")) return;
+    if(!s.project||reportEditing||document.querySelector('.report-inline-editor,.annotation-dialog')) return;
     setTimeout(()=>{
       const selected=window.getSelection();
       const text=selected?.toString().trim();
@@ -3355,14 +3441,13 @@
     await salesUpdate;
     await saved;clearTimeout(pipelineTimer);
     annotationOrigin=null;
+    const reopen=qaOpen;closeQuestions();qaChats=[];qaChatId=null;qaInboxContext='';
     const archivePage=["archive","archive-results"].includes(s.page)?s.page:null;
     openRequestId=null;
     const initialExample=window.FIELDNOTE_BROWSER&&!FIELDNOTE_BROWSER.booted&&s.project.id==='demo-completed';
     const response=initialExample?await api('/api/project?'+new URLSearchParams({id:s.project.id,role})):
       await api("/api/role","POST",{role,project_id:s.project.id});
     Object.assign(s,response);
-    const reopen=qaOpen;
-    closeQuestions();
     s.role=role;
     committeeFullscreen=false;
     resetDesk();
@@ -3776,11 +3861,12 @@
   function drawGeneralImage(index,report,exportLayout){
     const data=report.data,sections=data.report_sections||[],section=sections[index]||{title:"待生成",body:"请先核验资料并生成报告。"};
     const canvas=document.createElement("canvas");canvas.width=1440;canvas.height=810;
-    const ctx=canvas.getContext("2d"),fragments=[],elements=[];
+    const ctx=canvas.getContext("2d"),fragments=[],elements=[];let blockNumber=0;
     function text(s,x,y,size=28,width=1260,weight=450,color="#26282d"){
+      const source=String(s),key='block-'+blockNumber++;s=displayText(report,index,key,source);
       ctx.font=weight+' '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';ctx.fillStyle=color;
       let line="",rows=0;
-      function put(){ctx.fillText(line,x,y);const w=ctx.measureText(line).width;fragments.push({text:line,x,y,size,width:w,weight,node:index?"input":"recommendation"});if(exportLayout)elements.push({kind:"text",text:line,x,y:y-size,w:Math.min(w+9,1440-x),h:size*1.4,color,size,weight});y+=size*1.5;rows++;}
+      function put(){ctx.fillText(line,x,y);const w=ctx.measureText(line).width;fragments.push({text:line,x,y,size,width:w,weight,node:index?"input":"recommendation",key,source,value:s});if(exportLayout)elements.push({kind:"text",text:line,x,y:y-size,w:Math.min(w+9,1440-x),h:size*1.4,color,size,weight});y+=size*1.5;rows++;}
       for(const ch of String(s)){if(ch!=="\n"&&ctx.measureText(line+ch).width<=width){line+=ch;continue;}put();line=ch==="\n"?"":ch;if(rows===8)break;}if(line&&rows<9)put();
     }
     ctx.fillStyle="#ffffff";ctx.fillRect(0,0,1440,810);
@@ -3836,6 +3922,10 @@
       const id=todo.dataset.todoChat;
       openQuestions(id);return;
     }
+    const original=event.target.closest('[data-comment-original]');
+    if(original){event.preventDefault();event.stopImmediatePropagation();void openInlineComment(original.dataset.commentOriginal,true).catch(e=>toast(e.message,true));return;}
+    const editing=event.target.closest('[data-action="toggle-report-edit"]');
+    if(editing){event.preventDefault();event.stopImmediatePropagation();reportEditing=!reportEditing;editing.setAttribute('aria-pressed',String(reportEditing));editing.textContent=reportEditing?'结束修改':'直接修改';root.querySelector('#slide-text')?.classList.toggle('is-editing',reportEditing);return;}
     const nav=event.target.closest("[data-workspace-view]");
     if(nav){event.preventDefault();event.stopImmediatePropagation();void goWorkspace(nav.dataset.workspaceView).catch(error=>toast(error.message,true));return;}
     const pipeline=event.target.closest("[data-pipeline-action]");
@@ -4034,7 +4124,7 @@
     const conversation=event.target.closest("[data-qa-chat]");
     if(conversation){
       const id=conversation.dataset.qaChat;
-      qaChatId=id;composeOpen=false;qaHighlightedKey='';renderInboxBadge();
+      if(qaChatId!==id||composeOpen)qaHighlightedKey='';qaChatId=id;composeOpen=false;renderInboxBadge();
       qaError="";
       renderQuestionContent();
       root.querySelector('[data-qa-chat="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});

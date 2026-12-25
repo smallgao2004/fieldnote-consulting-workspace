@@ -79,6 +79,8 @@ def applied_job(app, pid, cid, run, sections, proposal_id):
         proposal['result'] = ('报告已修订并通过独立复核，等待批注提出者确认。' if success else
                               job.get('error') or latest.get('check', {}).get('note') or '独立复核未通过，请继续调整。')
         if success:
+            __import__('report_edits').record(app, p, c, proposal.get('before_sections', []),
+                p['data'].get('report_sections', []), proposal.get('replacement', ''))
             c.setdefault('messages', []).append(dict(role='consultant', text=proposal['result'], created_at=app.now_text()))
             c.update(reply=proposal['result'], disposition='reply', resolved=False)
         save(app, p)
@@ -121,6 +123,7 @@ def handle(app, h, payload, get=False):
                 run = pipeline.ensure(p)
                 pipeline.ready(p, run)
                 proposal = c['ai_proposal']
+                proposal['before_sections'] = deepcopy(p['data'].get('report_sections', []))
                 if p.get('manager_review'):
                     p['manager_review']['status'] = 'returned'
                     p['manager_review']['note'] = '顾问正在按批注修订报告，完成后需重新送审。'
