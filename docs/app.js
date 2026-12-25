@@ -2110,6 +2110,7 @@
   function showInlineComment() {
     root.querySelectorAll('.inline-comment').forEach(el=>el.remove());
     root.querySelector('.comment-origin')?.classList.remove('comment-origin');
+    if(s.page==='base'&&resultTab==='annotations')return;
     const item=s.comments.find(comment=>comment.id===openCommentId);
     if(!item)return;
     const layer=root.querySelector('#slide-text');
@@ -4124,7 +4125,7 @@
     const conversation=event.target.closest("[data-qa-chat]");
     if(conversation){
       const id=conversation.dataset.qaChat;
-      if(qaChatId!==id||composeOpen)qaHighlightedKey='';qaChatId=id;composeOpen=false;renderInboxBadge();
+      qaHighlightedKey='';qaChatId=id;composeOpen=false;renderInboxBadge();
       qaError="";
       renderQuestionContent();
       root.querySelector('[data-qa-chat="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
